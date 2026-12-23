@@ -1,0 +1,215 @@
+body {
+    background: #e8e8e8;
+    padding: 20px;
+    font-family: 'Courier New', monospace;
+}
+
+.grid-ordenes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 20px;
+}
+
+/* ── CARD ── */
+.order-card {
+    background: #eef3f8;
+    border: 2.5px solid #222;
+    border-radius: 6px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    font-family: 'Courier New', monospace;
+}
+
+/* Esquina doblada – sombra */
+.order-card::before {
+    content: '';
+    position: absolute;
+    bottom: -2.5px;
+    right: -2.5px;
+    width: 28px;
+    height: 28px;
+    background: #aaa;
+    clip-path: polygon(0 100%, 100% 100%, 100% 0);
+    border-bottom: 2.5px solid #222;
+    border-right: 2.5px solid #222;
+    z-index: 1;
+}
+
+/* Esquina doblada – triángulo del color del fondo de página */
+.order-card::after {
+    content: '';
+    position: absolute;
+    bottom: -2.5px;
+    right: -2.5px;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 0 0 28px 28px;
+    border-color: transparent transparent #e8e8e8 transparent;
+    z-index: 2;
+}
+
+/* Orificios superiores */
+.card-holes {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 0 2px;
+}
+
+.card-holes span {
+    width: 7px;
+    height: 7px;
+    background: #aaa;
+    border-radius: 50%;
+    border: 1px solid #888;
+    display: inline-block;
+}
+
+/* Encabezado negro */
+.card-header {
+    background: #222;
+    color: #fff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+}
+
+.order-id {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #fff;
+}
+
+/* Badges de estado */
+.badge-estado {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 3px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.badge-pendiente {
+    background: #FAC775;
+    color: #412402;
+}
+
+.badge-proceso {
+    background: #85B7EB;
+    color: #042C53;
+}
+
+.badge-listo {
+    background: #97C459;
+    color: #173404;
+}
+
+/* Sub-encabezado cliente / mesa */
+.card-subheader {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 12px;
+    border-bottom: 1.5px dashed #999;
+    font-size: 11px;
+    color: #444;
+}
+
+/* Cuerpo */
+.card-body {
+    padding: 10px 12px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.field-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+}
+
+.field-label {
+    color: #666;
+}
+
+.field-value {
+    font-weight: 700;
+    color: #111;
+}
+
+.total-value {
+    font-size: 13px;
+    font-weight: 700;
+    color: #111;
+}
+
+.divider-dash {
+    border: none;
+    border-top: 1px dashed #aaa;
+    margin: 4px 0;
+}
+
+/* Nota */
+.nota-box {
+    font-size: 10px;
+    color: #555;
+    font-style: italic;
+    background: #f9f7e0;
+    border-left: 2px solid #e0c000;
+    padding: 4px 6px;
+    margin-top: 2px;
+}
+
+/* Acciones */
+.card-actions {
+    padding: 8px 12px 12px;
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    border-top: 1.5px dashed #999;
+}
+
+.btn-orden {
+    border: 1.5px solid #222;
+    background: #fff;
+    border-radius: 3px;
+    padding: 4px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    font-weight: 700;
+    color: #111;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.btn-orden:hover {
+    background: #f0f0f0;
+}
+
+.btn-cobrar {
+    background: #222;
+    color: #fff;
+    flex: 1;
+    justify-content: center;
+}
+
+.btn-cobrar:hover {
+    background: #444;
+}
+
+.btn-danger {
+    border-color: #A32D2D;
+    color: #A32D2D;
+}
+
+.btn-danger:hover {
+    background: #FCEBEB;
+}
