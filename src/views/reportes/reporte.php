@@ -593,47 +593,28 @@
         });
 
         // ---------- imprimir ----------
+        // El documento se arma en /reports/reporte.php con los mismos filtros; aquí solo se abre en un marco oculto.
         $('#btnImprimir').on('click', function() {
             if (!resultado) return;
-            const r = resultado;
-            const rango = actual.filtros.includes('rango') ? `Del ${fecha(r.desde)} al ${fecha(r.hasta)}` : '';
-            let cuerpo;
-            if (r.tipo === 'resumen') {
-                const kp = k => `<div class="kp"><div class="kt">${esc(k.t)}</div><div class="kv">${esc(k.tipo === 'dinero' ? money(k.v) : k.v)}</div><div class="ks">${esc(k.sub || '')}</div></div>`;
-                cuerpo = '<h3>Resultados del período</h3><div class="kg">' + r.kpis.map(kp).join('') + '</div>' +
-                    '<h3>Situación actual del negocio</h3><div class="kg">' + r.estado.map(kp).join('') + '</div>' +
-                    r.secciones.map(s => `<h3>${esc(s.titulo)}</h3><table>${tablaHtml(s.columnas, s.filas, s.totales, false)}</table>`).join('');
-            } else {
-                cuerpo = `<table>${tablaHtml(r.columnas, vista, r.totales, false)}</table>`;
+            const p = Object.assign({}, leerFiltros(), {
+                tipo: actual.id,
+                auto: 1
+            });
+            if (resultado.tipo !== 'resumen') {
+                const q = $('#txtFiltrarTabla').val().trim();
+                if (q) p.q = q;
+                if (orden.k) {
+                    p.ok = orden.k;
+                    p.oa = orden.asc ? 1 : 0;
+                }
             }
-            const css = `body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:18px;font-size:11px}
-                h1{font-size:18px;margin:0}h2{font-size:14px;margin:2px 0 0;font-weight:600}.m{color:#666;margin:2px 0 12px}
-                h3{font-size:13px;margin:16px 0 6px}table{width:100%;border-collapse:collapse;margin-bottom:8px}
-                th,td{border:1px solid #bbb;padding:3px 5px;text-align:left}th{background:#e8eef7}
-                .text-end{text-align:right}.rp-neg{color:#c00}.text-strike{text-decoration:line-through}.text-muted{color:#888}
-                tfoot th{background:#f1f1f1}.chip{font-size:10px}
-                .kg{display:flex;flex-wrap:wrap;gap:8px}.kp{border:1px solid #bbb;border-radius:4px;padding:6px 10px;width:30%;box-sizing:border-box}
-                .kt{color:#666;font-size:10px}.kv{font-size:16px;font-weight:bold}.ks{color:#666;font-size:10px}
-                tr{page-break-inside:avoid}thead{display:table-header-group}tfoot{display:table-footer-group}`;
-            const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.titulo)}</title><style>${css}</style></head><body>
-                <h1>${esc(r.negocio.Nombre)}</h1>
-                <div class="m">${esc([r.negocio.RTN ? 'RTN ' + r.negocio.RTN : '', r.negocio.Telefono, r.negocio.Direccion].filter(Boolean).join(' · '))}</div>
-                <h2>${esc(r.titulo)}</h2>
-                <div class="m">${esc(rango)}${rango ? ' · ' : ''}Generado el ${esc(fechaHora(r.generado))}${r.usuario ? ' por ' + esc(r.usuario) : ''} · Valores en lempiras</div>
-                ${cuerpo}</body></html>`;
             let fr = document.getElementById('rpPrintFrame');
             if (fr) fr.remove();
             fr = document.createElement('iframe');
             fr.id = 'rpPrintFrame';
             fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            fr.src = '../../reports/reporte.php?' + $.param(p);
             document.body.appendChild(fr);
-            fr.contentDocument.open();
-            fr.contentDocument.write(html);
-            fr.contentDocument.close();
-            setTimeout(() => {
-                fr.contentWindow.focus();
-                fr.contentWindow.print();
-            }, 250);
         });
     };
 </script>
