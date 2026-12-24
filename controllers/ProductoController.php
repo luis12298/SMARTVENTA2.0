@@ -33,6 +33,7 @@ class ProductoController
                 'eliminar'        => self::eliminar($idUsuario),
                 'categorias'      => self::responder(ProductoModel::categorias()),
                 'unidades'        => self::responder(ProductoModel::unidades()),
+                'unidad_crear'    => self::responder(['success' => true, 'id' => ProductoModel::crearUnidad((string) ($_POST['prefijo'] ?? ''), (string) ($_POST['nombre'] ?? ''), $idUsuario)]),
                 default           => self::responder(['success' => false, 'error' => 'Acción no válida.']),
             };
         } catch (InvalidArgumentException $e) {

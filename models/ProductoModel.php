@@ -176,6 +176,28 @@ class ProductoModel
         )->fetchAll();
     }
 
+    /** Crea una unidad de medida (prefijo único, p. ej. CJ / Caja). Devuelve su id. */
+    public static function crearUnidad(string $prefijo, string $nombre, int $idUsuario): int
+    {
+        $prefijo = strtr(strtoupper(trim($prefijo)), ['á' => 'Á', 'é' => 'É', 'í' => 'Í', 'ó' => 'Ó', 'ú' => 'Ú', 'ñ' => 'Ñ', 'ü' => 'Ü']); // sin mbstring
+        $nombre  = trim(preg_replace('/\s+/u', ' ', $nombre));
+        if ($prefijo === '' || self::largo($prefijo) > 10) {
+            throw new InvalidArgumentException('El prefijo es obligatorio (máximo 10 caracteres).');
+        }
+        if ($nombre === '' || self::largo($nombre) > 30) {
+            throw new InvalidArgumentException('El nombre de la unidad es obligatorio (máximo 30 caracteres).');
+        }
+        $pdo = self::pdo();
+        $st = $pdo->prepare('SELECT COUNT(*) FROM Unidad WHERE Prefijo = :p');
+        $st->execute([':p' => $prefijo]);
+        if ((int) $st->fetchColumn()) {
+            throw new InvalidArgumentException('Ya existe una unidad con ese prefijo.');
+        }
+        $pdo->prepare('INSERT INTO Unidad (Prefijo, Nombre, Estado, user_create) VALUES (:p, :n, 1, :u)')
+            ->execute([':p' => $prefijo, ':n' => $nombre, ':u' => $idUsuario]);
+        return (int) $pdo->lastInsertId();
+    }
+
     public static function unidades(): array
     {
         return self::pdo()->query(
