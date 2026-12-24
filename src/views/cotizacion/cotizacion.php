@@ -384,50 +384,15 @@
         }
 
         // ---------- imprimir (carta) ----------
+        // El documento se arma en /reports/cotizacion.php; aquí solo se abre en un marco oculto que imprime.
         function imprimir(r) {
-            const c = r.cotizacion;
-            const n = r.negocio || {};
-            const css = `body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:28px;font-size:12px}
-                .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #333;padding-bottom:10px;margin-bottom:12px}
-                h1{font-size:20px;margin:0}.sub{color:#555;margin-top:3px}h2{font-size:18px;margin:0;text-align:right}
-                .meta{color:#444;text-align:right;margin-top:3px}.box{border:1px solid #bbb;border-radius:4px;padding:8px 10px;margin-bottom:12px}
-                table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left}
-                th{background:#eee;border-top:1px solid #999;border-bottom:1px solid #999}.r{text-align:right}
-                .tot{width:260px;margin-left:auto;margin-top:10px}.tot td{border:0;padding:3px 6px}.tot .g td{font-size:15px;font-weight:bold;border-top:2px solid #333}
-                .pie{margin-top:26px;color:#555;font-size:11px;border-top:1px solid #ccc;padding-top:8px}
-                .anul{color:#c00;font-weight:bold;font-size:16px;text-align:center;margin:6px 0}
-                tr{page-break-inside:avoid}thead{display:table-header-group}`;
-            const filas = r.detalle.map(l => `<tr><td>${esc(l.Codigo)}</td><td>${esc(l.Nombre)}</td><td>${esc(l.Unidad)}</td>
-                <td class="r">${qty(l.Cantidad)}</td><td class="r">${dinero(l.PrecioUnitario)}</td><td class="r">${dinero(l.Subtotal)}</td></tr>`).join('');
-            const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.NoCotizacion)}</title><style>${css}</style></head><body>
-                <div class="top"><div><h1>${esc(n.Nombre || '')}</h1>
-                    <div class="sub">${esc([n.RTN ? 'RTN ' + n.RTN : '', n.Telefono, n.Correo].filter(Boolean).join(' · '))}</div>
-                    <div class="sub">${esc(n.Direccion || '')}</div></div>
-                    <div><h2>COTIZACIÓN</h2><div class="meta"><strong>${esc(c.NoCotizacion)}</strong></div>
-                    <div class="meta">Fecha: ${esc(fecha(c.Fecha))}</div><div class="meta">Válida hasta: <strong>${esc(fecha(c.ValidaHasta))}</strong></div></div></div>
-                ${c.Estado === 'Anulada' ? '<div class="anul">COTIZACIÓN ANULADA</div>' : ''}
-                <div class="box"><strong>Cliente:</strong> ${esc(c.ClienteNombre)}
-                    ${c.ClienteIdentificacion && c.IdCliente != 1 ? ' · ID ' + esc(c.ClienteIdentificacion) : ''}${c.ClienteTelefono ? ' · Tel. ' + esc(c.ClienteTelefono) : ''}
-                    <br><span style="color:#555">Atendió: ${esc(c.Vendedor)}${Number(c.EsMayorista) ? ' · Precios de mayorista' : ''}</span></div>
-                <table><thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th class="r">Cantidad</th><th class="r">Precio</th><th class="r">Importe</th></tr></thead><tbody>${filas}</tbody></table>
-                <table class="tot"><tr><td>Subtotal</td><td class="r">${money(c.Subtotal)}</td></tr><tr><td>ISV</td><td class="r">${money(c.Impuesto)}</td></tr>
-                    <tr class="g"><td>TOTAL</td><td class="r">${money(c.Total)}</td></tr></table>
-                ${c.Observacion ? `<div class="box" style="margin-top:14px"><strong>Observaciones:</strong> ${esc(c.Observacion)}</div>` : ''}
-                <div class="pie">Cotización válida hasta el ${esc(fecha(c.ValidaHasta))}. Precios y existencias sujetos a cambio sin previo aviso. Este documento no es una factura.</div>
-                </body></html>`;
             let fr = document.getElementById('cotPrintFrame');
             if (fr) fr.remove();
             fr = document.createElement('iframe');
             fr.id = 'cotPrintFrame';
             fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            fr.src = '../../reports/cotizacion.php?auto=1&id=' + encodeURIComponent(r.cotizacion.IdCotizacion);
             document.body.appendChild(fr);
-            fr.contentDocument.open();
-            fr.contentDocument.write(html);
-            fr.contentDocument.close();
-            setTimeout(() => {
-                fr.contentWindow.focus();
-                fr.contentWindow.print();
-            }, 250);
         }
 
         cargar();

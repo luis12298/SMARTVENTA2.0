@@ -1822,15 +1822,7 @@
                     pintarUltimoPago();
                     showToast('Venta ' + v.NoFactura + ' · ' + money(parseFloat(v.Total)) +
                         (credito ? ' · A crédito de ' + nombreCliente(cliente) : (cambio > 0 ? ' · Cambio ' + money(cambio) : '')));
-                    if (imprimir) {
-                        $.getJSON(API_VENTA, {
-                            action: 'obtener',
-                            id: v.IdFactura
-                        }, d => {
-                            if (d.success) imprimirFactura(d.data);
-                            else showToast('La venta se guardó, pero no se pudo imprimir: ' + (d.error || ''));
-                        }).fail(() => showToast('La venta se guardó, pero no se pudo imprimir la factura'));
-                    }
+                    if (imprimir) imprimirFactura(v.IdFactura);
                 },
                 error: function(xhr) {
                     console.error(xhr.status, xhr.responseText);
@@ -2276,62 +2268,16 @@
             }
         });
 
-        /* ---------------- Imprimir factura (ticket 80 mm) ---------------- */
-        function imprimirFactura(d) {
-            const n2 = x => (Number(x) || 0).toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
-            const f = d.factura,
-                n = d.negocio || {};
-            const fh = s => {
-                const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
-                return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(s || '');
-            };
-            const lineas = d.detalle.map(x => `
-                <tr><td colspan="3">${esc(x.Producto)}${x.Presentacion ? ' (' + esc(x.Presentacion) + ')' : ''}</td></tr>
-                <tr><td>${qtyTxt(parseFloat(x.Cantidad))} x ${n2(x.PrecioUnitario)}</td><td class="r">${parseFloat(x.Impuesto) > 0 ? 'ISV ' + n2(x.Impuesto) : ''}</td><td class="r">${n2(parseFloat(x.Subtotal) + parseFloat(x.Descuento || 0))}</td></tr>` +
-                (parseFloat(x.Descuento) > 0 ? `<tr><td colspan="2">&nbsp;&nbsp;Descuento</td><td class="r">-${n2(x.Descuento)}</td></tr>` : '')).join('');
-            const tieneDesc = parseFloat(f.Descuento) > 0;
-            const efectivo = f.TipoVenta !== 'Credito' && f.MetodoPago === 'Efectivo';
-            const html = `<!doctype html><html><head><meta charset="utf-8"><title>Factura ${esc(f.NoFactura)}</title>
-<style>
- @page{size:80mm auto;margin:4mm}
- body{font:12px/1.35 monospace;width:72mm;margin:0 auto;color:#000}
- h1{font-size:14px;text-align:center;margin:0}
- .c{text-align:center}.r{text-align:right}
- table{width:100%;border-collapse:collapse}
- hr{border:0;border-top:1px dashed #000;margin:5px 0}
-</style></head><body>
- <h1>${esc(n.Nombre || '')}</h1>
- <div class="c">${n.RTN ? 'RTN: ' + esc(n.RTN) + '<br>' : ''}${esc(n.Direccion || '')}${n.Telefono ? '<br>Tel: ' + esc(n.Telefono) : ''}</div>
- ${n.CAI ? '<div class="c">CAI: ' + esc(n.CAI) + '</div>' : ''}
- <hr>
- <div>Factura: <b>${esc(f.NoFactura)}</b><br>Fecha: ${fh(f.Fecha)}<br>Cliente: ${esc(f.ClienteNombre || 'Consumidor final')}${f.ClienteIdentificacion ? '<br>ID: ' + esc(f.ClienteIdentificacion) : ''}<br>Cajero: ${esc(f.Cajero)}</div>
- <hr><table>${lineas}</table><hr>
- <table>
-  <tr><td>Subtotal</td><td class="r">${n2(f.Subtotal)}</td></tr>
-  ${tieneDesc ? `<tr><td>Descuento</td><td class="r">-${n2(f.Descuento)}</td></tr>` : ''}
-  <tr><td>ISV</td><td class="r">${n2(f.Impuesto)}</td></tr>
-  <tr><td><b>TOTAL</b></td><td class="r"><b>${n2(f.Total)}</b></td></tr>
-  <tr><td>Pago</td><td class="r">${f.TipoVenta === 'Credito' ? 'Crédito' : esc(f.MetodoPago)}</td></tr>
-  ${efectivo ? `<tr><td>Recibido</td><td class="r">${n2(f.MontoRecibido)}</td></tr><tr><td>Cambio</td><td class="r">${n2(f.Cambio)}</td></tr>` : ''}
- </table><hr>
- <div class="c">¡Gracias por su compra!</div>
-</body></html>`;
+        /* ---------------- Imprimir factura (ticket 80 mm) ----------------
+           El ticket se arma en /reports/factura.php; aquí solo se abre en un marco oculto que imprime. */
+        function imprimirFactura(idFactura) {
             let fr = document.getElementById('facPrintFrame');
             if (fr) fr.remove();
             fr = document.createElement('iframe');
             fr.id = 'facPrintFrame';
             fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            fr.src = '../../reports/factura.php?auto=1&id=' + encodeURIComponent(idFactura);
             document.body.appendChild(fr);
-            fr.contentDocument.open();
-            fr.contentDocument.write(html);
-            fr.contentDocument.close();
-            setTimeout(() => {
-                fr.contentWindow.focus();
-                fr.contentWindow.print();
-            }, 250);
         }
 
         /* ---------------- Cotizaciones ---------------- */
@@ -2504,55 +2450,14 @@
         }
 
         function imprimirCotizacionDoc(r) {
-            const dinero = n => (Number(n) || 0).toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
-            const qty = n => String(parseFloat(Number(n).toFixed(3)));
-            const fecha = s => s ? String(s).substring(0, 10).split('-').reverse().join('/') : '—';
-            const c = r.cotizacion;
-            const n = r.negocio || {};
-            const css = `body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:28px;font-size:12px}
-                .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #333;padding-bottom:10px;margin-bottom:12px}
-                h1{font-size:20px;margin:0}.sub{color:#555;margin-top:3px}h2{font-size:18px;margin:0;text-align:right}
-                .meta{color:#444;text-align:right;margin-top:3px}.box{border:1px solid #bbb;border-radius:4px;padding:8px 10px;margin-bottom:12px}
-                table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left}
-                th{background:#eee;border-top:1px solid #999;border-bottom:1px solid #999}.r{text-align:right}
-                .tot{width:260px;margin-left:auto;margin-top:10px}.tot td{border:0;padding:3px 6px}.tot .g td{font-size:15px;font-weight:bold;border-top:2px solid #333}
-                .pie{margin-top:26px;color:#555;font-size:11px;border-top:1px solid #ccc;padding-top:8px}
-                .anul{color:#c00;font-weight:bold;font-size:16px;text-align:center;margin:6px 0}
-                tr{page-break-inside:avoid}thead{display:table-header-group}`;
-            const filas = r.detalle.map(l => `<tr><td>${esc(l.Codigo)}</td><td>${esc(l.Nombre)}</td><td>${esc(l.Unidad)}</td>
-                <td class="r">${qty(l.Cantidad)}</td><td class="r">${dinero(l.PrecioUnitario)}</td><td class="r">${dinero(l.Subtotal)}</td></tr>`).join('');
-            const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.NoCotizacion)}</title><style>${css}</style></head><body>
-                <div class="top"><div><h1>${esc(n.Nombre || '')}</h1>
-                    <div class="sub">${esc([n.RTN ? 'RTN ' + n.RTN : '', n.Telefono, n.Correo].filter(Boolean).join(' · '))}</div>
-                    <div class="sub">${esc(n.Direccion || '')}</div></div>
-                    <div><h2>COTIZACIÓN</h2><div class="meta"><strong>${esc(c.NoCotizacion)}</strong></div>
-                    <div class="meta">Fecha: ${esc(fecha(c.Fecha))}</div><div class="meta">Válida hasta: <strong>${esc(fecha(c.ValidaHasta))}</strong></div></div></div>
-                ${c.Estado === 'Anulada' ? '<div class="anul">COTIZACIÓN ANULADA</div>' : ''}
-                <div class="box"><strong>Cliente:</strong> ${esc(c.ClienteNombre)}
-                    ${c.ClienteIdentificacion && c.IdCliente != 1 ? ' · ID ' + esc(c.ClienteIdentificacion) : ''}${c.ClienteTelefono ? ' · Tel. ' + esc(c.ClienteTelefono) : ''}
-                    <br><span style="color:#555">Atendió: ${esc(c.Vendedor)}${Number(c.EsMayorista) ? ' · Precios de mayorista' : ''}</span></div>
-                <table><thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th class="r">Cantidad</th><th class="r">Precio</th><th class="r">Importe</th></tr></thead><tbody>${filas}</tbody></table>
-                <table class="tot"><tr><td>Subtotal</td><td class="r">${money(c.Subtotal)}</td></tr><tr><td>ISV</td><td class="r">${money(c.Impuesto)}</td></tr>
-                    <tr class="g"><td>TOTAL</td><td class="r">${money(c.Total)}</td></tr></table>
-                ${c.Observacion ? `<div class="box" style="margin-top:14px"><strong>Observaciones:</strong> ${esc(c.Observacion)}</div>` : ''}
-                <div class="pie">Cotización válida hasta el ${esc(fecha(c.ValidaHasta))}. Precios y existencias sujetos a cambio sin previo aviso. Este documento no es una factura.</div>
-                </body></html>`;
+            // El documento se arma en /reports/cotizacion.php; aquí solo se abre en un marco oculto que imprime.
             let fr = document.getElementById('cotPrintFrame');
             if (fr) fr.remove();
             fr = document.createElement('iframe');
             fr.id = 'cotPrintFrame';
             fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            fr.src = '../../reports/cotizacion.php?auto=1&id=' + encodeURIComponent(r.cotizacion.IdCotizacion);
             document.body.appendChild(fr);
-            fr.contentDocument.open();
-            fr.contentDocument.write(html);
-            fr.contentDocument.close();
-            setTimeout(() => {
-                fr.contentWindow.focus();
-                fr.contentWindow.print();
-            }, 250);
         }
 
         Object.assign(window, {
