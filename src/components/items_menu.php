@@ -89,13 +89,13 @@ $menu = [
             ['route' => 'configuracion', 'label' => 'Configuración'],
         ],
     ],
-    ['route' => 'negocio', 'icon' => 'fas fa-building', 'label' => 'Mi negocio'],
+    ['route' => 'faq', 'icon' => 'fas fa-circle-question', 'label' => 'FAQ '],
 
 ];
 
 // ─── Accesos por rol ────────────────────────────────────────────────────────
 $accesos = [
-    'Administrador' => ['inicio', 'dashboard', 'cliente', 'ventas', 'facturas', 'pagos', 'producto', 'promocion', 'compras', 'proveedores', 'servicios', 'cuentas_cobrar', 'caja', 'devoluciones', 'cuentas_pagar', 'reportes', 'cotizacion', 'importar', 'app_movil', 'multicaja', 'configuracion', 'administracion'],
+    'Administrador' => ['inicio', 'dashboard', 'cliente', 'ventas', 'facturas', 'pagos', 'producto', 'promocion', 'compras', 'proveedores', 'servicios', 'cuentas_cobrar', 'caja', 'devoluciones', 'cuentas_pagar', 'reportes', 'cotizacion', 'importar', 'app_movil', 'multicaja', 'configuracion', 'administracion', 'faq'],
     'Jefe'          => ['inicio', 'usuario', 'dashboard', 'cliente', 'ventas', 'facturas', 'pagos', 'producto', 'promocion', 'compras', 'proveedores', 'cuentas_cobrar', 'caja', 'devoluciones', 'cuentas_pagar', 'reportes', 'cotizacion', 'importar', 'app_movil'],
     'Cajero'        => ['inicio', 'ventas', 'facturas', 'cliente', 'caja', 'cotizacion', 'reportes'],
 ];
@@ -117,6 +117,7 @@ $secciones = [
     'CAJA'            => ['caja', 'caja_movimientos'],
     'REPORTES'        => ['reportes', 'reportesCajas', 'graficas'],
     'ADMINISTRACION'  => ['administracion', 'usuario'],
+    'FAQ'  => ['faq'],
 ];
 
 $menuOrganizado = [];
