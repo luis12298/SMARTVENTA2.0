@@ -623,7 +623,7 @@ class ReporteModel
     private static function inventario(PDO $pdo, array $f): array
     {
         $p = [];
-        $w = ['p.Estado = 1'];
+        $w = ['p.Estado = 1', 'p.EsServicio = 0'];
         if (!empty($f['categoria'])) {
             $w[] = 'p.IdCategoria = ?';
             $p[] = (int) $f['categoria'];
@@ -830,7 +830,7 @@ class ReporteModel
                     COALESCE(SUM(Stock <= 0), 0) AS Agotados,
                     COALESCE(SUM(Stock > 0 AND Stock <= StockMinimo), 0) AS Bajos,
                     COALESCE(SUM(FechaVencimiento IS NOT NULL AND FechaVencimiento <= CURDATE() + INTERVAL 30 DAY), 0) AS PorVencer
-               FROM Producto WHERE Estado = 1"
+               FROM Producto WHERE Estado = 1 AND EsServicio = 0"
         )[0];
         $clientes = (int) self::escalar($pdo, 'SELECT COUNT(*) FROM Cliente WHERE Estado = 1');
 

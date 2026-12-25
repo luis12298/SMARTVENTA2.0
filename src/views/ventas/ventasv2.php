@@ -1183,6 +1183,7 @@
                             promoQty: Number(p.promoQty) || 0,
                             promoPrice: Number(p.promoPrice) || 0,
                             stock: Number(p.stock),
+                            service: parseInt(p.service) === 1, // servicio: no lleva inventario
                             image: p.image || '',
                             factor: Number(p.factor) || 1,
                             isv: parseInt(p.aplicaISV) === 1,
@@ -1571,7 +1572,7 @@
             pendingProduct = product;
             document.getElementById('mName').textContent = product.name;
             document.getElementById('mCategory').textContent = product.category;
-            document.getElementById('mStock').textContent = qtyTxt(product.stock);
+            document.getElementById('mStock').textContent = product.service ? 'Servicio' : qtyTxt(product.stock);
             document.getElementById('mUnit').textContent = product.unit;
             document.getElementById('mPrice').textContent = 'L ' + pv(product).toFixed(2);
             mQty.value = 1;
@@ -1906,7 +1907,7 @@
                     <td class="text-muted">${esc(p.category)}</td>
                     <td>${esc(p.unit)}</td>
                     <td class="text-end">L ${pv(p).toFixed(2)}</td>
-                    <td class="text-end">${qtyTxt(p.stock)}</td>`;
+                    <td class="text-end">${p.service ? 'Servicio' : qtyTxt(p.stock)}</td>`;
                 tr.onclick = () => selectSearch(i);
                 body.appendChild(tr);
             });
@@ -2124,7 +2125,7 @@
                     <div class="v2-info">
                         <div class="v2-name">${esc(p.name)}</div>
                         <div class="v2-price">L ${pv(p).toFixed(2)}</div>
-                        <div class="v2-meta"><span>${esc(p.code)}</span><span>${qtyTxt(p.stock)} ${p.idPresentacion ? 'cajas' : esc(p.unit)}</span></div>
+                        <div class="v2-meta"><span>${esc(p.code)}</span><span>${p.service ? 'Servicio' : qtyTxt(p.stock) + ' ' + (p.idPresentacion ? 'cajas' : esc(p.unit))}</span></div>
                     </div>
                 </div>`;
             }).join('');

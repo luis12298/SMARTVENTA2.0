@@ -18,6 +18,8 @@ $menu = [
         'children' => [
             ['route' => 'productos',  'label' => 'Lista de productos'],
             ['route' => 'inventario', 'label' => 'Inventario'],
+            ['route' => 'servicios', 'label' => 'Servicios'],
+
             ['route' => 'importar',   'label' => 'Importar productos'],
             ['route' => 'promocion',  'label' => 'Promociones de paquete'],
         ],
@@ -93,7 +95,7 @@ $menu = [
 
 // ─── Accesos por rol ────────────────────────────────────────────────────────
 $accesos = [
-    'Administrador' => ['inicio', 'dashboard', 'cliente', 'ventas', 'facturas', 'pagos', 'producto', 'promocion', 'compras', 'proveedores', 'cuentas_cobrar', 'caja', 'devoluciones', 'cuentas_pagar', 'reportes', 'cotizacion', 'importar', 'app_movil', 'multicaja', 'configuracion', 'administracion'],
+    'Administrador' => ['inicio', 'dashboard', 'cliente', 'ventas', 'facturas', 'pagos', 'producto', 'promocion', 'compras', 'proveedores', 'servicios', 'cuentas_cobrar', 'caja', 'devoluciones', 'cuentas_pagar', 'reportes', 'cotizacion', 'importar', 'app_movil', 'multicaja', 'configuracion', 'administracion'],
     'Jefe'          => ['inicio', 'usuario', 'dashboard', 'cliente', 'ventas', 'facturas', 'pagos', 'producto', 'promocion', 'compras', 'proveedores', 'cuentas_cobrar', 'caja', 'devoluciones', 'cuentas_pagar', 'reportes', 'cotizacion', 'importar', 'app_movil'],
     'Cajero'        => ['inicio', 'ventas', 'facturas', 'cliente', 'caja', 'cotizacion', 'reportes'],
 ];

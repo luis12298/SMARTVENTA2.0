@@ -56,13 +56,14 @@ class ProductoModel
                     p.Codigo              AS code,
                     p.Nombre              AS name,
                     c.Descripcion         AS category,
-                    u.Nombre              AS unit,
+                    IF(p.EsServicio = 1, 'Servicio', u.Nombre) AS unit,
                     p.PrecioVenta         AS price,
                     p.PrecioMayorista     AS priceMay,
-                    p.Stock               AS stock,
+                    IF(p.EsServicio = 1, 999999, p.Stock) AS stock,   -- un servicio nunca se agota
                     1                     AS factor,
                     p.AplicaISV           AS aplicaISV,
                     p.Imagen              AS image,
+                    p.EsServicio          AS service,
                     (SELECT pr.Cantidad FROM Promocion pr
                       WHERE pr.IdProducto = p.IdProducto AND pr.IdPresentacion IS NULL AND pr.Estado = 1 AND pr.date_delete IS NULL
                         AND (pr.FechaInicio IS NULL OR pr.FechaInicio <= CURDATE()) AND (pr.FechaFin IS NULL OR pr.FechaFin >= CURDATE())
@@ -90,6 +91,7 @@ class ProductoModel
                     pp.Factor,
                     p.AplicaISV,
                     p.Imagen,
+                    0,
                     (SELECT pr.Cantidad FROM Promocion pr
                       WHERE pr.IdProducto = p.IdProducto AND pr.IdPresentacion = pp.IdPresentacion AND pr.Estado = 1 AND pr.date_delete IS NULL
                         AND (pr.FechaInicio IS NULL OR pr.FechaInicio <= CURDATE()) AND (pr.FechaFin IS NULL OR pr.FechaFin >= CURDATE())
@@ -122,7 +124,7 @@ class ProductoModel
              FROM Producto p
              JOIN Categoria c ON c.IdCategoria = p.IdCategoria
              JOIN Unidad    u ON u.IdUnidad    = p.IdUnidad
-             WHERE p.Estado = 1
+             WHERE p.Estado = 1 AND p.EsServicio = 0
              ORDER BY c.Descripcion, p.Nombre'
         )->fetchAll();
 

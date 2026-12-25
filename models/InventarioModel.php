@@ -49,7 +49,7 @@ class InventarioModel
                     COALESCE(SUM(Stock > 0 AND Stock <= StockMinimo), 0) AS BajoMinimo,
                     COALESCE(SUM(Stock > 0 AND FechaVencimiento IS NOT NULL
                                  AND FechaVencimiento <= DATE_ADD(CURDATE(), INTERVAL $dias DAY)), 0) AS PorVencer
-               FROM Producto WHERE Estado = 1"
+               FROM Producto WHERE Estado = 1 AND EsServicio = 0"
         )->fetch();
     }
 
@@ -60,7 +60,7 @@ class InventarioModel
     public static function listar(array $f, int $limite = 1000): array
     {
         $dias   = self::DIAS_VENCER;
-        $where  = ['p.Estado = 1'];
+        $where  = ['p.Estado = 1', 'p.EsServicio = 0'];
         $params = [];
 
         if (($f['buscar'] ?? '') !== '') {
