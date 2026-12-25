@@ -58,6 +58,8 @@ function resolveRoute(string $uri, array &$params): string
         'multicaja'     => $base . '/multicaja/multicaja.php',
         'promocion'    => $base . '/promocion/promocion.php',
         'servicios'    => $base . '/servicios/servicios.php',
+        'faq'    => $base . '/faq/faq.php',
+
     ];
 
     if (isset($static[$uri])) {
