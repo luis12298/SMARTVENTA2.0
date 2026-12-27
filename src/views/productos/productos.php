@@ -135,7 +135,7 @@
                                 </div>
                             </div>
 
-                            <div class="row mb-0">
+                            <div class="row mb-0" id="imgFilaUnica">
                                 <div class="col s12">
                                     <label class="active">Imagen del producto (opcional)</label>
                                     <div class="d-flex align-items-center" style="gap:14px; margin-top:6px;">
@@ -147,8 +147,18 @@
                                             <input type="file" id="fileImagen" accept="image/jpeg,image/png,image/webp,image/gif" class="d-none">
                                             <button type="button" class="btn-flat btn-sm waves-effect" id="btnImagen"><i class="bi bi-upload"></i> Elegir imagen</button>
                                             <button type="button" class="btn-flat btn-sm waves-effect d-none" id="btnQuitarImg"><i class="bi bi-trash"></i> Quitar</button>
-                                            <div class="helper-text">JPG, PNG, WEBP o GIF. Se reduce automáticamente a 600 px.</div>
+                                            <div class="helper-text">JPG, PNG, WEBP o GIF. Se reduce automáticamente. Después de guardar podrá agregar más imágenes.</div>
                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row mb-0 d-none" id="imgFilaGaleria">
+                                <div class="col s12">
+                                    <label class="active">Imágenes del producto</label>
+                                    <div style="margin-top:6px;">
+                                        <button type="button" class="btn-flat btn-sm waves-effect" id="btnGaleriaForm"><i class="bi bi-images"></i> Administrar imágenes</button>
+                                        <div class="helper-text">Puede tener varias imágenes por producto (para compartirlas con el cliente).</div>
                                     </div>
                                 </div>
                             </div>
@@ -328,6 +338,8 @@
     }
 </style>
 
+<?php include __DIR__ . '/galeria.php'; ?>
+
 <script>
     window.__moduleInit = function() {
         const API = '../../controllers/ProductoController.php';
@@ -435,12 +447,12 @@
             }
         }
 
-        // Reduce la imagen a 600 px máx. en el navegador (más rápido de subir y de cargar)
+        // Reduce la imagen a 1000 px máx. en el navegador (más rápido de subir y de cargar)
         function reducirImagen(file, ok, fallo) {
             const url = URL.createObjectURL(file);
             const im = new Image();
             im.onload = function() {
-                const e = Math.min(1, 600 / Math.max(im.width, im.height));
+                const e = Math.min(1, 1000 / Math.max(im.width, im.height));
                 const c = document.createElement('canvas');
                 c.width = Math.max(1, Math.round(im.width * e));
                 c.height = Math.max(1, Math.round(im.height * e));
@@ -626,6 +638,7 @@
                         className: 'text-center nowrap',
                         render: (d, t, row) => `
                             <button class="btn-small waves-effect waves-light btn-editar" data-id="${row.IdProducto}" title="Editar"><i class="bi bi-pencil"></i></button>
+                            <button class="btn-small teal waves-effect waves-light btn-galeria" data-id="${row.IdProducto}" title="Imágenes del producto"><i class="bi bi-images"></i></button>
                             <button class="btn-small red waves-effect waves-light btn-eliminar" data-id="${row.IdProducto}" title="Dar de baja"><i class="bi bi-trash"></i></button>`
                     }
                 ],
@@ -926,6 +939,20 @@
         });
 
         // ---------- editar ----------
+        // ---------- galería de imágenes ----------
+        function abrirGaleria(id, nombre) {
+            GaleriaProducto.abrir(id, nombre, function() {
+                cargarProductos(); // refresca la miniatura de la lista
+            });
+        }
+        $('#dgvDatos tbody').on('click', '.btn-galeria', function() {
+            const fila = dt.row($(this).closest('tr')).data();
+            abrirGaleria(fila.IdProducto, fila.Nombre);
+        });
+        $('#btnGaleriaForm').on('click', function() {
+            abrirGaleria(parseInt($('#idProducto').val()), $('#txtNombre').val());
+        });
+
         $('#dgvDatos tbody').on('click', '.btn-editar', function() {
             const id = $(this).data('id');
             $.ajax({
@@ -958,6 +985,8 @@
                     $('#txtVence').val(p.FechaVencimiento ? String(p.FechaVencimiento).substring(0, 10) : '');
                     p.presentaciones.forEach(agregarFilaPres);
                     verImagen(p.Imagen ? urlImagen(p.Imagen) : null);
+                    $('#imgFilaUnica').addClass('d-none'); // al editar, las imágenes se manejan en la galería
+                    $('#imgFilaGaleria').removeClass('d-none');
                     $('#productModalLabel').text('Editar Producto');
 
                     M.updateTextFields(); // sube los labels de los campos con valor
@@ -1007,6 +1036,8 @@
             imgBlob = null;
             imgQuitar = false;
             verImagen(null);
+            $('#imgFilaUnica').removeClass('d-none');
+            $('#imgFilaGaleria').addClass('d-none');
             $('#productModalLabel').text('Agregar Producto');
 
             // Quita los estados rojo/verde de .validate y reacomoda labels

@@ -24,7 +24,7 @@ class ProductoController
 
         // Crear, editar o eliminar productos: solo Administrador y Jefe (el cajero solo consulta/vende)
         if (
-            in_array($action, ['imagen_guardar', 'guardar', 'actualizar', 'eliminar', 'unidad_crear'], true)
+            in_array($action, ['imagen_guardar', 'imagen_agregar', 'imagen_eliminar', 'imagen_principal', 'guardar', 'actualizar', 'eliminar', 'unidad_crear'], true)
             && !in_array($_SESSION['rol'] ?? '', ['Administrador', 'Jefe'], true)
         ) {
             http_response_code(403);
@@ -34,6 +34,10 @@ class ProductoController
         try {
             match ($action) {
                 'imagen_guardar'  => self::imagen_guardar($idUsuario),
+                'imagenes'        => self::responder(['success' => true, 'data' => ProductoModel::imagenes(self::idProducto())]),
+                'imagen_agregar'  => self::imagen_agregar($idUsuario),
+                'imagen_eliminar' => self::imagen_eliminar($idUsuario),
+                'imagen_principal' => self::imagen_principal($idUsuario),
                 'ventas_producto' => self::ventas_productos(),
                 'listar'          => self::listar(),
                 'obtener'         => self::obtener(),
@@ -96,6 +100,53 @@ class ProductoController
             throw new InvalidArgumentException('Producto no válido.');
         }
         ProductoModel::actualizar($id, self::datos(false), $idUsuario);
+        self::responder(['success' => true]);
+    }
+
+    private static function idProducto(): int
+    {
+        $id = (int) ($_POST['id'] ?? $_GET['id'] ?? 0);
+        if ($id <= 0) {
+            throw new InvalidArgumentException('Producto no válido.');
+        }
+        return $id;
+    }
+
+    private static function idImagen(): int
+    {
+        $id = (int) ($_POST['idImagen'] ?? 0);
+        if ($id <= 0) {
+            throw new InvalidArgumentException('Imagen no válida.');
+        }
+        return $id;
+    }
+
+    /** Agrega una imagen a la galería: POST id + archivo "imagen". */
+    private static function imagen_agregar(int $idUsuario): void
+    {
+        $id = self::idProducto();
+        $f = $_FILES['imagen'] ?? null;
+        if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $e = $f['error'] ?? UPLOAD_ERR_NO_FILE;
+            throw new InvalidArgumentException(
+                in_array($e, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+                    ? 'La imagen es demasiado grande.'
+                    : 'No se recibió ninguna imagen.'
+            );
+        }
+        $r = ProductoModel::agregarImagen($id, (string) file_get_contents($f['tmp_name']), $idUsuario);
+        self::responder(['success' => true] + $r);
+    }
+
+    private static function imagen_eliminar(int $idUsuario): void
+    {
+        ProductoModel::quitarImagenPorId(self::idImagen(), $idUsuario);
+        self::responder(['success' => true]);
+    }
+
+    private static function imagen_principal(int $idUsuario): void
+    {
+        ProductoModel::ponerPrincipal(self::idImagen(), $idUsuario);
         self::responder(['success' => true]);
     }
 
