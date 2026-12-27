@@ -178,6 +178,19 @@ class ProductoModel
         )->fetchAll();
     }
 
+    /** Código libre siguiente para productos creados sin código: PRD-0001, PRD-0002... */
+    public static function siguienteCodigo(): string
+    {
+        $pdo = self::pdo();
+        $n = (int) $pdo->query("SELECT COALESCE(MAX(CAST(SUBSTRING(Codigo, 5) AS UNSIGNED)), 0) FROM Producto WHERE Codigo REGEXP '^PRD-[0-9]+$'")->fetchColumn();
+        $st = $pdo->prepare('SELECT (SELECT COUNT(*) FROM Producto WHERE Codigo = :c) + (SELECT COUNT(*) FROM ProductoPresentacion WHERE Codigo = :c2)');
+        do {
+            $codigo = sprintf('PRD-%04d', ++$n);
+            $st->execute([':c' => $codigo, ':c2' => $codigo]);
+        } while ((int) $st->fetchColumn() > 0);
+        return $codigo;
+    }
+
     /** Crea una unidad de medida (prefijo único, p. ej. CJ / Caja). Devuelve su id. */
     public static function crearUnidad(string $prefijo, string $nombre, int $idUsuario): int
     {

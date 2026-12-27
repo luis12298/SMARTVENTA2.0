@@ -22,6 +22,15 @@ class ProductoController
 
         $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
+        // Crear, editar o eliminar productos: solo Administrador y Jefe (el cajero solo consulta/vende)
+        if (
+            in_array($action, ['imagen_guardar', 'guardar', 'actualizar', 'eliminar', 'unidad_crear'], true)
+            && !in_array($_SESSION['rol'] ?? '', ['Administrador', 'Jefe'], true)
+        ) {
+            http_response_code(403);
+            self::responder(['success' => false, 'error' => 'No tiene permiso para modificar productos.']);
+        }
+
         try {
             match ($action) {
                 'imagen_guardar'  => self::imagen_guardar($idUsuario),
@@ -133,6 +142,9 @@ class ProductoController
         $codigo = trim($_POST['codigo'] ?? '');
         if ($nombre === '' || ProductoModel::largo($nombre) > 150) {
             throw new InvalidArgumentException('El nombre es obligatorio (máx. 150 caracteres).');
+        }
+        if ($codigo === '' && $esNuevo) {
+            $codigo = ProductoModel::siguienteCodigo(); // sin código: se genera PRD-0001...
         }
         if ($codigo === '' || ProductoModel::largo($codigo) > 50) {
             throw new InvalidArgumentException('El código es obligatorio (máx. 50 caracteres).');

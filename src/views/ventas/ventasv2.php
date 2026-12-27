@@ -569,6 +569,36 @@
         transition: box-shadow .12s, transform .05s;
     }
 
+    /* Primer mosaico: crear producto */
+    .v2-new {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 160px;
+        border: 2px dashed #90a4ae;
+        border-radius: 8px;
+        background: #fff;
+        color: #455a64;
+        cursor: pointer;
+        user-select: none;
+        font-weight: 600;
+        font-size: .9rem;
+        transition: background .12s, border-color .12s;
+    }
+
+    .v2-new:hover {
+        background: #e3f2fd;
+        border-color: #1976d2;
+        color: #1976d2;
+    }
+
+    .v2-new i {
+        font-size: 1.8rem;
+        line-height: 1;
+    }
+
     .v2-tile:hover {
         box-shadow: 0 3px 10px rgba(0, 0, 0, .15);
     }
@@ -862,6 +892,61 @@
     </section>
 </div>
 
+<!-- ═══ Modal: Crear producto / servicio rápido ═══ -->
+<div id="newProdModal" class="modal modal-sm">
+    <div class="modal-content">
+        <div class="modal-head">
+            <h5 class="modal-title">Crear producto</h5>
+            <a href="#!" class="modal-close modal-x" aria-label="Cerrar">&times;</a>
+        </div>
+        <div class="alert-box alert-danger d-none" id="npError"></div>
+        <div id="npAviso" style="background:#fff8e1;border-left:4px solid #f9a825;color:#5d4037;padding:8px 12px;border-radius:4px;font-size:.85rem;margin-bottom:10px;">
+            <strong><i class="bi bi-exclamation-triangle"></i> Solo para emergencias.</strong>
+            Lo ideal es registrar el producto con una <strong>compra</strong> (Compras → Órdenes de compra) o desde Productos, para que queden el costo, el proveedor y el inventario completos.
+        </div>
+        <div class="seg-group mb-2" id="npTipo">
+            <button type="button" class="seg-btn active" data-tipo="P">Producto</button>
+            <button type="button" class="seg-btn" data-tipo="S">Servicio (sin stock)</button>
+        </div>
+        <div class="input-field">
+            <input id="npNombre" type="text" maxlength="150" autocomplete="off">
+            <label for="npNombre">Nombre *</label>
+        </div>
+        <div class="row mb-0">
+            <div class="input-field col s6">
+                <input id="npPrecio" type="number" min="0" step="0.01" autocomplete="off">
+                <label for="npPrecio">Precio de venta *</label>
+            </div>
+            <div class="input-field col s6" id="npCostoBox">
+                <input id="npCosto" type="number" min="0" step="0.01" autocomplete="off">
+                <label for="npCosto">Precio de compra</label>
+            </div>
+        </div>
+        <div class="row mb-0">
+            <div class="input-field col s6" id="npStockBox">
+                <input id="npStock" type="number" min="0" step="any" value="0" autocomplete="off">
+                <label for="npStock" class="active">Existencia inicial</label>
+            </div>
+            <div class="input-field col s6">
+                <input id="npCodigo" type="text" maxlength="50" autocomplete="off">
+                <label for="npCodigo">Código (opcional)</label>
+            </div>
+        </div>
+        <div class="select-field mb-2">
+            <label for="npCategoria">Categoría *</label>
+            <select id="npCategoria" class="browser-default"></select>
+        </div>
+        <label>
+            <input type="checkbox" id="npExento">
+            <span>Exento de ISV</span>
+        </label>
+    </div>
+    <div class="modal-footer">
+        <button type="button" class="btn-flat waves-effect modal-close">Cancelar</button>
+        <button type="button" class="btn waves-effect waves-light" id="npGuardar">Crear</button>
+    </div>
+</div>
+
 <!-- ═══ Modal: Descuento general ═══ -->
 <div id="descModal" class="modal modal-sm">
     <div class="modal-content">
@@ -1101,6 +1186,8 @@
         const API_VENTA = '../../controllers/VentaController.php';
         const API_CLIENTE = '../../controllers/ClienteController.php';
         const API_COT = '../../controllers/CotizacionController.php';
+        // Solo Administrador y Jefe (el servidor también lo valida)
+        const PUEDE_CREAR = <?= json_encode(in_array($_SESSION['rol'] ?? '', ['Administrador', 'Jefe'], true)) ?>;
 
         let PRODUCTS = [];
         let BASE_STOCK = {}; // IdProducto -> stock en unidad base
@@ -2112,8 +2199,10 @@
             const lista = PRODUCTS.filter(p => (!catSel || p.category === catSel) &&
                 (!q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)));
             const grid = document.getElementById('tileGrid');
-            document.getElementById('tileEmpty').classList.toggle('hide', lista.length > 0);
-            grid.innerHTML = lista.map(p => {
+            document.getElementById('tileEmpty').classList.toggle('hide', lista.length > 0 || PUEDE_CREAR);
+            const nuevo = PUEDE_CREAR ?
+                `<div class="v2-new" id="tileNuevo" title="Crear un producto o servicio nuevo"><i class="bi bi-plus-circle"></i><span>Crear producto</span></div>` : '';
+            grid.innerHTML = nuevo + lista.map(p => {
                 const k = keyDe(p);
                 const img = p.image ?
                     `<img src="${RUTA_IMG + encodeURIComponent(p.image)}" loading="lazy" alt="" data-l="${inicial(p)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'v2-ph',textContent:this.dataset.l}))">` :
@@ -2159,6 +2248,7 @@
             focusBarcode();
         });
         document.getElementById('tileGrid').addEventListener('click', e => {
+            if (e.target.closest('.v2-new')) return abrirNuevoProducto();
             const el = e.target.closest('.v2-tile');
             if (!el) return;
             const p = PRODUCTS.find(x => keyDe(x) === el.dataset.key);
@@ -2168,6 +2258,117 @@
         document.getElementById('barcode').addEventListener('keydown', e => {
             if (e.key === 'Enter') setTimeout(renderTiles, 0); // addByBarcode limpia el campo
         });
+
+        /* ---------------- Crear producto desde ventas ---------------- */
+        const npModal = M.Modal.init(document.getElementById('newProdModal'), {
+            onOpenEnd: () => document.getElementById('npNombre').focus(),
+            onCloseEnd: focusBarcode
+        });
+        let npTipo = 'P';
+        let npUnidad = 0;
+        let npGuardando = false;
+
+        function npError(m) {
+            const b = document.getElementById('npError');
+            b.textContent = m || '';
+            b.classList.toggle('d-none', !m);
+        }
+
+        function npSetTipo(t) {
+            npTipo = t;
+            document.querySelectorAll('#npTipo .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.tipo === t));
+            ['npCostoBox', 'npStockBox', 'npAviso'].forEach(id => document.getElementById(id).style.display = t === 'S' ? 'none' : '');
+            document.querySelector('#newProdModal .modal-title').textContent = t === 'S' ? 'Crear servicio' : 'Crear producto';
+        }
+        document.getElementById('npTipo').addEventListener('click', e => {
+            const b = e.target.closest('.seg-btn');
+            if (b) npSetTipo(b.dataset.tipo);
+        });
+
+        function abrirNuevoProducto() {
+            npError('');
+            ['npNombre', 'npPrecio', 'npCosto', 'npCodigo'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('npStock').value = '0';
+            document.getElementById('npExento').checked = false;
+            npSetTipo('P');
+            // Texto escrito en el buscador = nombre sugerido
+            const q = (document.getElementById('barcode').value || '').trim();
+            if (q && !/^\d{6,}$/.test(q)) document.getElementById('npNombre').value = q;
+            $.when(
+                $.getJSON(API_PRODUCTO, {
+                    action: 'categorias'
+                }),
+                $.getJSON(API_PRODUCTO, {
+                    action: 'unidades'
+                })
+            ).done(function(c, u) {
+                const cats = c[0],
+                    unis = u[0];
+                document.getElementById('npCategoria').innerHTML = cats.map(x => `<option value="${x.IdCategoria}">${esc(x.Categoria)}</option>`).join('');
+                const base = unis.find(x => String(x.Prefijo).toUpperCase() === 'UND') || unis[0];
+                npUnidad = base ? parseInt(base.IdUnidad) : 0;
+                // categoría activa en la barra, si coincide
+                const sel = cats.find(x => x.Categoria === catSel);
+                if (sel) document.getElementById('npCategoria').value = sel.IdCategoria;
+                M.updateTextFields();
+                npModal.open();
+            }).fail(() => showToast('No se pudieron cargar las categorías'));
+        }
+
+        document.getElementById('npGuardar').addEventListener('click', function() {
+            if (npGuardando) return;
+            const v = id => document.getElementById(id).value.trim();
+            const nombre = v('npNombre'),
+                precio = parseFloat(v('npPrecio'));
+            if (!nombre) return npError('Escriba el nombre.');
+            if (!(precio > 0)) return npError('El precio de venta debe ser mayor a cero.');
+            const exento = document.getElementById('npExento').checked;
+            const cat = document.getElementById('npCategoria').value;
+            let url, data;
+            if (npTipo === 'S') {
+                url = '../../controllers/ServicioController.php';
+                data = {
+                    action: 'guardar',
+                    nombre,
+                    codigo: v('npCodigo'),
+                    idCategoria: cat,
+                    precioVenta: precio,
+                    aplicaISV: exento ? 0 : 1
+                };
+            } else {
+                url = API_PRODUCTO;
+                data = {
+                    action: 'guardar',
+                    nombre,
+                    codigo: v('npCodigo'),
+                    categoria: cat,
+                    unidad: npUnidad,
+                    precioCompra: v('npCosto') || 0,
+                    precioVenta: precio,
+                    stock: v('npStock') || 0,
+                    stockMinimo: 0,
+                    aplicaISV: exento ? '' : 1
+                };
+            }
+            npGuardando = true;
+            npError('');
+            $.post(url, data, null, 'json')
+                .done(r => {
+                    if (!r.success) return npError(r.error);
+                    npModal.close();
+                    document.getElementById('barcode').value = '';
+                    showToast((npTipo === 'S' ? 'Servicio' : 'Producto') + ' creado');
+                    loadProducts();
+                })
+                .fail(xhr => npError((xhr.responseJSON && xhr.responseJSON.error) || 'No se pudo crear.'))
+                .always(() => {
+                    npGuardando = false;
+                });
+        });
+        ['npNombre', 'npPrecio', 'npCosto', 'npStock', 'npCodigo'].forEach(id =>
+            document.getElementById(id).addEventListener('keydown', e => {
+                if (e.key === 'Enter') document.getElementById('npGuardar').click();
+            }));
 
         /* ---------------- Descuento general ---------------- */
         const descValor = document.getElementById('descValor');
