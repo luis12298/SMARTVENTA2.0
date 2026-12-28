@@ -25,7 +25,7 @@ class ServicioModel
     {
         return self::pdo()->query(
             'SELECT p.IdProducto, p.Codigo, p.Nombre, p.PrecioVenta, p.PrecioMayorista, p.AplicaISV,
-                    p.IdCategoria, c.Descripcion AS Categoria
+                    p.IdCategoria, p.Imagen, c.Descripcion AS Categoria
                FROM Producto p
                JOIN Categoria c ON c.IdCategoria = p.IdCategoria
               WHERE p.EsServicio = 1 AND p.Estado = 1

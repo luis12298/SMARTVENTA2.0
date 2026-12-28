@@ -153,7 +153,7 @@ $secciones = [
     'CLIENTES'        => ['cliente', 'cuentas_cobrar'],
     'PROVEEDORES'      => ['proveedores'],
     'CAJA'            => ['caja', 'caja_movimientos'],
-    'REPORTES'        => ['reportes', 'reportesCajas', 'graficas'],
+    'REPORTES'        => ['reportes', 'graficas'],
     'ADMINISTRACION'  => ['administracion', 'usuario'],
     'FAQ'  => ['faq'],
 ];

@@ -92,6 +92,8 @@
     </div>
 </div>
 
+<?php include __DIR__ . '/../productos/galeria.php'; ?>
+
 <script>
     window.__moduleInit = function() {
         const API = '../../controllers/ServicioController.php';
@@ -128,17 +130,23 @@
             el('srvError').classList.toggle('d-none', !m);
         }
 
+        // La imagen es un archivo en imagenes/productos; un servicio admite una sola
+        const miniatura = s => s.Imagen ?
+            `<img src="../../imagenes/productos/${encodeURIComponent(s.Imagen)}" loading="lazy" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid #e0e0e0;">` :
+            `<span style="width:36px;height:36px;border-radius:4px;background:#f1f1f1;display:inline-flex;align-items:center;justify-content:center;color:#bdbdbd;"><i class="bi bi-image"></i></span>`;
+
         function pintar() {
             const q = el('srvBuscar').value.trim().toLowerCase();
             const filas = lista.filter(s => !q || (s.Codigo + ' ' + s.Nombre + ' ' + s.Categoria).toLowerCase().includes(q));
             el('tbServicios').innerHTML = filas.map(s => `<tr>
                 <td>${esc(s.Codigo)}</td>
-                <td><strong>${esc(s.Nombre)}</strong></td>
+                <td><div class="d-flex align-items-center" style="gap:8px;">${miniatura(s)}<strong>${esc(s.Nombre)}</strong></div></td>
                 <td>${esc(s.Categoria)}</td>
                 <td class="text-end">${lps(s.PrecioVenta)}</td>
                 <td class="text-end">${s.PrecioMayorista ? lps(s.PrecioMayorista) : '—'}</td>
                 <td>${parseInt(s.AplicaISV) === 1 ? 'Sí' : 'Exento'}</td>
                 <td class="text-end">
+                    <button class="btn-flat btn-sm" data-a="imagen" data-id="${s.IdProducto}" title="Imagen del servicio"><i class="bi bi-image"></i></button>
                     <button class="btn-flat btn-sm" data-a="editar" data-id="${s.IdProducto}" title="Editar"><i class="bi bi-pencil"></i></button>
                     <button class="btn-flat btn-sm" data-a="eliminar" data-id="${s.IdProducto}" title="Eliminar"><i class="bi bi-trash"></i></button>
                 </td></tr>`).join('') ||
@@ -251,6 +259,12 @@
             const id = parseInt(b.dataset.id);
             const s = lista.find(x => parseInt(x.IdProducto) === id);
             if (b.dataset.a === 'editar') return abrir(s);
+            if (b.dataset.a === 'imagen') {
+                return GaleriaProducto.abrir(id, s.Nombre, function(principal) {
+                    s.Imagen = principal;
+                    pintar();
+                });
+            }
             if (!confirm('¿Eliminar el servicio "' + s.Nombre + '"? Las facturas ya emitidas no se afectan.')) return;
             $.post(API, {
                     action: 'eliminar',
