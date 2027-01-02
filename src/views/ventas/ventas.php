@@ -801,6 +801,9 @@
 <!-- El toast de Bootstrap ya no hace falta: M.toast() crea su propio contenedor -->
 
 <script>
+    <?php readfile(__DIR__ . '/ventas_persistencia.js'); ?>
+</script>
+<script>
     window.__moduleInit = function() {
         /* ---- Bloqueo: sin caja abierta no se puede vender ---- */
         (function() {
@@ -971,6 +974,21 @@
         }];
         let activeTicketId = 1;
         let nextTicketId = 2;
+        // Los tickets se guardan en localStorage (ventas_persistencia.js) y se recuperan al volver
+        VentasPersist.conectar({
+            clave: <?= (int) ($_SESSION['IdUsuario'] ?? 0) ?>,
+            vivo: () => !!document.getElementById('tabsHolder'),
+            get: () => ({
+                tickets,
+                activeTicketId,
+                nextTicketId
+            }),
+            set: s => {
+                tickets = s.tickets;
+                activeTicketId = s.activeTicketId;
+                nextTicketId = s.nextTicketId;
+            }
+        });
 
         function activeTicket() {
             return tickets.find(t => t.id === activeTicketId);
