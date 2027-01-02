@@ -24,7 +24,7 @@ class ProductoController
 
         // Crear, editar o eliminar productos: solo Administrador y Jefe (el cajero solo consulta/vende)
         if (
-            in_array($action, ['imagen_guardar', 'imagen_agregar', 'imagen_eliminar', 'imagen_principal', 'guardar', 'actualizar', 'eliminar', 'unidad_crear'], true)
+            in_array($action, ['imagen_guardar', 'imagen_agregar', 'imagen_eliminar', 'imagen_principal', 'guardar', 'actualizar', 'eliminar', 'unidad_crear', 'unidad_decimales'], true)
             && !in_array($_SESSION['rol'] ?? '', ['Administrador', 'Jefe'], true)
         ) {
             http_response_code(403);
@@ -46,7 +46,8 @@ class ProductoController
                 'eliminar'        => self::eliminar($idUsuario),
                 'categorias'      => self::responder(ProductoModel::categorias()),
                 'unidades'        => self::responder(ProductoModel::unidades()),
-                'unidad_crear'    => self::responder(['success' => true, 'id' => ProductoModel::crearUnidad((string) ($_POST['prefijo'] ?? ''), (string) ($_POST['nombre'] ?? ''), $idUsuario)]),
+                'unidad_crear'    => self::responder(['success' => true, 'id' => ProductoModel::crearUnidad((string) ($_POST['prefijo'] ?? ''), (string) ($_POST['nombre'] ?? ''), $idUsuario, ($_POST['decimales'] ?? '0') === '1')]),
+                'unidad_decimales' => self::unidad_decimales($idUsuario),
                 default           => self::responder(['success' => false, 'error' => 'Acción no válida.']),
             };
         } catch (InvalidArgumentException $e) {
@@ -316,6 +317,16 @@ class ProductoController
             throw new InvalidArgumentException("$etiqueta no es válido.");
         }
         return $v;
+    }
+
+    private static function unidad_decimales(int $idUsuario): void
+    {
+        $id = (int) ($_POST['id'] ?? 0);
+        if ($id <= 0) {
+            throw new InvalidArgumentException('Seleccione una unidad.');
+        }
+        ProductoModel::unidadDecimales($id, ($_POST['valor'] ?? '0') === '1', $idUsuario);
+        self::responder(['success' => true]);
     }
 
     private static function responder(array $data): void

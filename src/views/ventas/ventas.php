@@ -915,7 +915,7 @@
                             code: String(p.code ?? ''),
                             name: p.name,
                             category: p.category || '',
-                            unit: pres ? 'Caja' : unit,
+                            unit: unit, // en las presentaciones ya viene su nombre real (Caja, Rollo, Bobina…)
                             price: Number(p.price),
                             priceMay: Number(p.priceMay) || 0,
                             promoQty: Number(p.promoQty) || 0,
@@ -924,7 +924,7 @@
                             service: parseInt(p.service) === 1, // servicio: no lleva inventario
                             factor: Number(p.factor) || 1,
                             isv: parseInt(p.aplicaISV) === 1,
-                            bulk: !pres && /granel/i.test(unit)
+                            bulk: !pres && parseInt(p.decimals) === 1 // unidad marcada "se vende por fracción"
                         };
                     });
                     BASE_STOCK = {};

@@ -73,6 +73,10 @@
                                         </select>
                                         <button type="button" class="btn-flat waves-effect" id="btnNuevaUni" title="Nueva unidad" style="padding:0 10px;"><i class="bi bi-plus-lg"></i></button>
                                     </div>
+                                    <label id="lblUnidadDec" style="display:none;margin-top:4px;">
+                                        <input type="checkbox" id="chkUnidadDec">
+                                        <span>Se vende por fracción (ej. 2.5 yardas) · vale para todos los productos con esta unidad</span>
+                                    </label>
                                     <div id="boxNuevaUni" style="display:none;margin-top:6px;">
                                         <div style="display:flex;gap:6px;align-items:center;">
                                             <input type="text" id="txtUniPrefijo" maxlength="10" placeholder="Prefijo (CJ)" autocomplete="off" style="margin:0;width:90px;text-transform:uppercase;">
@@ -80,6 +84,10 @@
                                             <button type="button" class="btn btn-small" id="btnGuardarUni">Agregar</button>
                                             <button type="button" class="btn-flat btn-small" id="btnCancelarUni">&times;</button>
                                         </div>
+                                        <label style="display:block;margin-top:4px;">
+                                            <input type="checkbox" id="chkUniDec">
+                                            <span>Se vende por fracción (yardas, libras, litros, metros…)</span>
+                                        </label>
                                         <small id="errNuevaUni" style="color:#c62828;"></small>
                                     </div>
                                 </div>
@@ -786,6 +794,7 @@
         function cerrarNuevaUni() {
             $('#boxNuevaUni').hide();
             $('#txtUniPrefijo, #txtUniNombre').val('');
+            $('#chkUniDec').prop('checked', false);
             $('#errNuevaUni').text('');
         }
         $('#btnNuevaUni').on('click', function() {
@@ -807,22 +816,58 @@
             $.post(API, {
                     action: 'unidad_crear',
                     prefijo,
-                    nombre
+                    nombre,
+                    decimales: $('#chkUniDec').is(':checked') ? 1 : 0
                 }, function(r) {
                     if (!r.success) return $('#errNuevaUni').text(r.error || 'No se pudo crear la unidad.');
+                    UNI_DEC[r.id] = $('#chkUniDec').is(':checked') ? 1 : 0;
                     $('#unidad').append(new Option(nombre + ' (' + prefijo + ')', r.id));
                     $('#unidad').val(r.id);
                     cerrarNuevaUni();
+                    syncUniDec();
                 }, 'json').fail(xhr => $('#errNuevaUni').text(errorDe(xhr, 'No se pudo crear la unidad.')))
                 .always(() => $b.prop('disabled', false));
         });
+
+        // Casilla "se vende por fracción" de la unidad elegida
+        const UNI_DEC = {};
 
         $.get(API, {
             action: 'unidades'
         }, function(data) {
             const select = $('#unidad');
-            data.forEach(u => select.append(new Option(`${u.Nombre} (${u.Prefijo})`, u.IdUnidad)));
+            data.forEach(u => {
+                UNI_DEC[u.IdUnidad] = parseInt(u.PermiteDecimales) || 0;
+                select.append(new Option(`${u.Nombre} (${u.Prefijo})`, u.IdUnidad));
+            });
+            syncUniDec();
         }, 'json').fail(xhr => alert(errorDe(xhr, 'Error al cargar unidades')));
+
+        function syncUniDec() {
+            const id = $('#unidad').val();
+            $('#lblUnidadDec').toggle(!!id);
+            $('#chkUnidadDec').prop('checked', !!UNI_DEC[id]);
+        }
+        $('#unidad').on('change', syncUniDec);
+        $('#chkUnidadDec').on('change', function() {
+            const id = $('#unidad').val();
+            const $c = $(this).prop('disabled', true);
+            const v = $c.is(':checked') ? 1 : 0;
+            $.post(API, {
+                action: 'unidad_decimales',
+                id,
+                valor: v
+            }, function(r) {
+                if (!r.success) {
+                    alert(r.error || 'No se pudo cambiar la unidad.');
+                    return $c.prop('checked', !v);
+                }
+                UNI_DEC[id] = v;
+            }, 'json').fail(xhr => {
+                alert(errorDe(xhr, 'No se pudo cambiar la unidad.'));
+                $c.prop('checked', !v);
+            }).always(() => $c.prop('disabled', false));
+        });
 
         // ---------- presentaciones ----------
         function actualizarEncabezadoPres() {
@@ -975,6 +1020,7 @@
                     $('#txtNombre').val(p.Nombre);
                     $('#categoria').val(p.IdCategoria);
                     $('#unidad').val(p.IdUnidad);
+                    syncUniDec();
                     $('#txtPrecioCompra').val(money(p.PrecioCompra));
                     $('#txtPrecioVenta').val(money(p.PrecioVenta));
                     $('#txtPrecioMayorista').val(p.PrecioMayorista ? money(p.PrecioMayorista) : '');
@@ -1025,6 +1071,7 @@
         // ---------- limpiar ----------
         function limpiar() {
             $('#productForm')[0].reset();
+            syncUniDec();
             cerrarNuevaCat();
             cerrarNuevaUni();
             $('#idProducto').val('');

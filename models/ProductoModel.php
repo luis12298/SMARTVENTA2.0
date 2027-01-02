@@ -71,7 +71,8 @@ class ProductoModel
                     (SELECT pr.PrecioNuevo FROM Promocion pr
                       WHERE pr.IdProducto = p.IdProducto AND pr.IdPresentacion IS NULL AND pr.Estado = 1 AND pr.date_delete IS NULL
                         AND (pr.FechaInicio IS NULL OR pr.FechaInicio <= CURDATE()) AND (pr.FechaFin IS NULL OR pr.FechaFin >= CURDATE())
-                      ORDER BY pr.PrecioNuevo / pr.Cantidad, pr.IdPromocion LIMIT 1) AS promoPrice
+                      ORDER BY pr.PrecioNuevo / pr.Cantidad, pr.IdPromocion LIMIT 1) AS promoPrice,
+                    u.PermiteDecimales    AS decimals               -- 1 = se vende por fracción (yardas, libras…)
              FROM Producto p
              JOIN Categoria c ON c.IdCategoria = p.IdCategoria
              JOIN Unidad    u ON u.IdUnidad    = p.IdUnidad
@@ -99,7 +100,8 @@ class ProductoModel
                     (SELECT pr.PrecioNuevo FROM Promocion pr
                       WHERE pr.IdProducto = p.IdProducto AND pr.IdPresentacion = pp.IdPresentacion AND pr.Estado = 1 AND pr.date_delete IS NULL
                         AND (pr.FechaInicio IS NULL OR pr.FechaInicio <= CURDATE()) AND (pr.FechaFin IS NULL OR pr.FechaFin >= CURDATE())
-                      ORDER BY pr.PrecioNuevo / pr.Cantidad, pr.IdPromocion LIMIT 1)
+                      ORDER BY pr.PrecioNuevo / pr.Cantidad, pr.IdPromocion LIMIT 1),
+                    0                                                -- las presentaciones (caja) siempre van enteras
              FROM ProductoPresentacion pp
              JOIN Producto  p ON p.IdProducto  = pp.IdProducto
              JOIN Categoria c ON c.IdCategoria = p.IdCategoria
@@ -192,7 +194,7 @@ class ProductoModel
     }
 
     /** Crea una unidad de medida (prefijo único, p. ej. CJ / Caja). Devuelve su id. */
-    public static function crearUnidad(string $prefijo, string $nombre, int $idUsuario): int
+    public static function crearUnidad(string $prefijo, string $nombre, int $idUsuario, bool $decimales = false): int
     {
         $prefijo = strtr(strtoupper(trim($prefijo)), ['á' => 'Á', 'é' => 'É', 'í' => 'Í', 'ó' => 'Ó', 'ú' => 'Ú', 'ñ' => 'Ñ', 'ü' => 'Ü']); // sin mbstring
         $nombre  = trim(preg_replace('/\s+/u', ' ', $nombre));
@@ -208,15 +210,27 @@ class ProductoModel
         if ((int) $st->fetchColumn()) {
             throw new InvalidArgumentException('Ya existe una unidad con ese prefijo.');
         }
-        $pdo->prepare('INSERT INTO Unidad (Prefijo, Nombre, Estado, user_create) VALUES (:p, :n, 1, :u)')
-            ->execute([':p' => $prefijo, ':n' => $nombre, ':u' => $idUsuario]);
+        $pdo->prepare('INSERT INTO Unidad (Prefijo, Nombre, PermiteDecimales, Estado, user_create) VALUES (:p, :n, :d, 1, :u)')
+            ->execute([':p' => $prefijo, ':n' => $nombre, ':d' => $decimales ? 1 : 0, ':u' => $idUsuario]);
         return (int) $pdo->lastInsertId();
+    }
+
+    /** Marca o desmarca si una unidad se vende por fracción (afecta a todos los productos con esa unidad). */
+    public static function unidadDecimales(int $idUnidad, bool $valor, int $idUsuario): void
+    {
+        $st = self::pdo()->prepare('UPDATE Unidad SET PermiteDecimales = :v, user_modify = :u WHERE IdUnidad = :i AND Estado = 1');
+        $st->execute([':v' => $valor ? 1 : 0, ':u' => $idUsuario, ':i' => $idUnidad]);
+        $ok = self::pdo()->prepare('SELECT COUNT(*) FROM Unidad WHERE IdUnidad = :i AND Estado = 1');
+        $ok->execute([':i' => $idUnidad]);
+        if (!(int) $ok->fetchColumn()) {
+            throw new InvalidArgumentException('La unidad no existe.');
+        }
     }
 
     public static function unidades(): array
     {
         return self::pdo()->query(
-            'SELECT IdUnidad, Prefijo, Nombre FROM Unidad WHERE Estado = 1 ORDER BY Nombre'
+            'SELECT IdUnidad, Prefijo, Nombre, PermiteDecimales FROM Unidad WHERE Estado = 1 ORDER BY Nombre'
         )->fetchAll();
     }
 
