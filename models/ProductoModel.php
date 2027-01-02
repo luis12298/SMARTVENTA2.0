@@ -56,13 +56,14 @@ class ProductoModel
                     p.Codigo              AS code,
                     p.Nombre              AS name,
                     c.Descripcion         AS category,
-                    u.Nombre              AS unit,
+                    IF(p.EsServicio = 1, 'Servicio', u.Nombre) AS unit,
                     p.PrecioVenta         AS price,
                     p.PrecioMayorista     AS priceMay,
-                    p.Stock               AS stock,
+                    IF(p.EsServicio = 1, 999999, p.Stock) AS stock,   -- un servicio nunca se agota
                     1                     AS factor,
                     p.AplicaISV           AS aplicaISV,
                     p.Imagen              AS image,
+                    p.EsServicio          AS service,
                     (SELECT pr.Cantidad FROM Promocion pr
                       WHERE pr.IdProducto = p.IdProducto AND pr.IdPresentacion IS NULL AND pr.Estado = 1 AND pr.date_delete IS NULL
                         AND (pr.FechaInicio IS NULL OR pr.FechaInicio <= CURDATE()) AND (pr.FechaFin IS NULL OR pr.FechaFin >= CURDATE())
@@ -70,7 +71,8 @@ class ProductoModel
                     (SELECT pr.PrecioNuevo FROM Promocion pr
                       WHERE pr.IdProducto = p.IdProducto AND pr.IdPresentacion IS NULL AND pr.Estado = 1 AND pr.date_delete IS NULL
                         AND (pr.FechaInicio IS NULL OR pr.FechaInicio <= CURDATE()) AND (pr.FechaFin IS NULL OR pr.FechaFin >= CURDATE())
-                      ORDER BY pr.PrecioNuevo / pr.Cantidad, pr.IdPromocion LIMIT 1) AS promoPrice
+                      ORDER BY pr.PrecioNuevo / pr.Cantidad, pr.IdPromocion LIMIT 1) AS promoPrice,
+                    u.PermiteDecimales    AS decimals               -- 1 = se vende por fracción (yardas, libras…)
              FROM Producto p
              JOIN Categoria c ON c.IdCategoria = p.IdCategoria
              JOIN Unidad    u ON u.IdUnidad    = p.IdUnidad
@@ -90,6 +92,7 @@ class ProductoModel
                     pp.Factor,
                     p.AplicaISV,
                     p.Imagen,
+                    0,
                     (SELECT pr.Cantidad FROM Promocion pr
                       WHERE pr.IdProducto = p.IdProducto AND pr.IdPresentacion = pp.IdPresentacion AND pr.Estado = 1 AND pr.date_delete IS NULL
                         AND (pr.FechaInicio IS NULL OR pr.FechaInicio <= CURDATE()) AND (pr.FechaFin IS NULL OR pr.FechaFin >= CURDATE())
@@ -97,7 +100,8 @@ class ProductoModel
                     (SELECT pr.PrecioNuevo FROM Promocion pr
                       WHERE pr.IdProducto = p.IdProducto AND pr.IdPresentacion = pp.IdPresentacion AND pr.Estado = 1 AND pr.date_delete IS NULL
                         AND (pr.FechaInicio IS NULL OR pr.FechaInicio <= CURDATE()) AND (pr.FechaFin IS NULL OR pr.FechaFin >= CURDATE())
-                      ORDER BY pr.PrecioNuevo / pr.Cantidad, pr.IdPromocion LIMIT 1)
+                      ORDER BY pr.PrecioNuevo / pr.Cantidad, pr.IdPromocion LIMIT 1),
+                    0                                                -- las presentaciones (caja) siempre van enteras
              FROM ProductoPresentacion pp
              JOIN Producto  p ON p.IdProducto  = pp.IdProducto
              JOIN Categoria c ON c.IdCategoria = p.IdCategoria
@@ -122,7 +126,7 @@ class ProductoModel
              FROM Producto p
              JOIN Categoria c ON c.IdCategoria = p.IdCategoria
              JOIN Unidad    u ON u.IdUnidad    = p.IdUnidad
-             WHERE p.Estado = 1
+             WHERE p.Estado = 1 AND p.EsServicio = 0
              ORDER BY c.Descripcion, p.Nombre'
         )->fetchAll();
 
@@ -176,10 +180,57 @@ class ProductoModel
         )->fetchAll();
     }
 
+    /** Código libre siguiente para productos creados sin código: PRD-0001, PRD-0002... */
+    public static function siguienteCodigo(): string
+    {
+        $pdo = self::pdo();
+        $n = (int) $pdo->query("SELECT COALESCE(MAX(CAST(SUBSTRING(Codigo, 5) AS UNSIGNED)), 0) FROM Producto WHERE Codigo REGEXP '^PRD-[0-9]+$'")->fetchColumn();
+        $st = $pdo->prepare('SELECT (SELECT COUNT(*) FROM Producto WHERE Codigo = :c) + (SELECT COUNT(*) FROM ProductoPresentacion WHERE Codigo = :c2)');
+        do {
+            $codigo = sprintf('PRD-%04d', ++$n);
+            $st->execute([':c' => $codigo, ':c2' => $codigo]);
+        } while ((int) $st->fetchColumn() > 0);
+        return $codigo;
+    }
+
+    /** Crea una unidad de medida (prefijo único, p. ej. CJ / Caja). Devuelve su id. */
+    public static function crearUnidad(string $prefijo, string $nombre, int $idUsuario, bool $decimales = false): int
+    {
+        $prefijo = strtr(strtoupper(trim($prefijo)), ['á' => 'Á', 'é' => 'É', 'í' => 'Í', 'ó' => 'Ó', 'ú' => 'Ú', 'ñ' => 'Ñ', 'ü' => 'Ü']); // sin mbstring
+        $nombre  = trim(preg_replace('/\s+/u', ' ', $nombre));
+        if ($prefijo === '' || self::largo($prefijo) > 10) {
+            throw new InvalidArgumentException('El prefijo es obligatorio (máximo 10 caracteres).');
+        }
+        if ($nombre === '' || self::largo($nombre) > 30) {
+            throw new InvalidArgumentException('El nombre de la unidad es obligatorio (máximo 30 caracteres).');
+        }
+        $pdo = self::pdo();
+        $st = $pdo->prepare('SELECT COUNT(*) FROM Unidad WHERE Prefijo = :p');
+        $st->execute([':p' => $prefijo]);
+        if ((int) $st->fetchColumn()) {
+            throw new InvalidArgumentException('Ya existe una unidad con ese prefijo.');
+        }
+        $pdo->prepare('INSERT INTO Unidad (Prefijo, Nombre, PermiteDecimales, Estado, user_create) VALUES (:p, :n, :d, 1, :u)')
+            ->execute([':p' => $prefijo, ':n' => $nombre, ':d' => $decimales ? 1 : 0, ':u' => $idUsuario]);
+        return (int) $pdo->lastInsertId();
+    }
+
+    /** Marca o desmarca si una unidad se vende por fracción (afecta a todos los productos con esa unidad). */
+    public static function unidadDecimales(int $idUnidad, bool $valor, int $idUsuario): void
+    {
+        $st = self::pdo()->prepare('UPDATE Unidad SET PermiteDecimales = :v, user_modify = :u WHERE IdUnidad = :i AND Estado = 1');
+        $st->execute([':v' => $valor ? 1 : 0, ':u' => $idUsuario, ':i' => $idUnidad]);
+        $ok = self::pdo()->prepare('SELECT COUNT(*) FROM Unidad WHERE IdUnidad = :i AND Estado = 1');
+        $ok->execute([':i' => $idUnidad]);
+        if (!(int) $ok->fetchColumn()) {
+            throw new InvalidArgumentException('La unidad no existe.');
+        }
+    }
+
     public static function unidades(): array
     {
         return self::pdo()->query(
-            'SELECT IdUnidad, Prefijo, Nombre FROM Unidad WHERE Estado = 1 ORDER BY Nombre'
+            'SELECT IdUnidad, Prefijo, Nombre, PermiteDecimales FROM Unidad WHERE Estado = 1 ORDER BY Nombre'
         )->fetchAll();
     }
 
@@ -371,10 +422,15 @@ class ProductoModel
         }
     }
 
-    /* ------------------------- imagen del producto ------------------------- */
+    /* ------------------------- imágenes del producto ------------------------- */
+    /*  Producto.Imagen = imagen PRINCIPAL; ProductoGaleria = todas (con la principal incluida). */
 
-    /** Tamaño máximo (bytes) de la imagen ya reducida por el navegador. */
+    /** Tamaño máximo (bytes) de cada imagen ya reducida por el navegador. */
     public const IMG_MAX_BYTES = 1572864; // 1.5 MB
+    /** Lado mayor máximo (px). 1000 se ve bien al compartirla con un cliente y pesa poco. */
+    public const IMG_MAX_PX = 1000;
+    /** Máximo de imágenes por producto. */
+    public const IMG_MAX_POR_PRODUCTO = 8;
     private const IMG_TIPOS = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
 
     /** Carpeta física de las imágenes: <raíz del sitio>/imagenes/productos */
@@ -384,12 +440,10 @@ class ProductoModel
     }
 
     /**
-     * Guarda la imagen como ARCHIVO en la carpeta imagenes/productos y deja en la base
-     * solo el nombre del archivo (Producto.Imagen). Valida que sea de verdad una imagen.
-     * Si el servidor tiene GD y la imagen es grande, la reduce a 600 px.
-     * @return string nombre del archivo guardado
+     * Valida que sea una imagen de verdad, la reduce si hace falta (con GD) y la escribe como
+     * ARCHIVO en imagenes/productos. @return string nombre del archivo
      */
-    public static function guardarImagen(int $id, string $binario, int $idUsuario): string
+    private static function escribirImagen(int $id, string $binario): string
     {
         if ($binario === '') {
             throw new InvalidArgumentException('No se recibió ninguna imagen.');
@@ -405,8 +459,7 @@ class ProductoModel
         if ($info[0] > 6000 || $info[1] > 6000) {
             throw new InvalidArgumentException('Las dimensiones de la imagen son demasiado grandes.');
         }
-
-        if (($info[0] > 600 || $info[1] > 600 || strlen($binario) > self::IMG_MAX_BYTES) && function_exists('imagecreatefromstring')) {
+        if (($info[0] > self::IMG_MAX_PX || $info[1] > self::IMG_MAX_PX || strlen($binario) > self::IMG_MAX_BYTES) && function_exists('imagecreatefromstring')) {
             $binario = self::reducir($binario, $info, $mime) ?? $binario;
             $mime = @getimagesizefromstring($binario)['mime'] ?? $mime;
         }
@@ -423,34 +476,144 @@ class ProductoModel
         if (@file_put_contents($dir . '/' . $archivo, $binario) === false) {
             throw new RuntimeException('No se pudo escribir en la carpeta de imágenes (revise permisos): ' . $dir);
         }
-
-        try {
-            $anterior = self::transaccion(function (PDO $pdo) use ($id, $archivo, $idUsuario) {
-                self::exigirActivo($pdo, $id);
-                $q = $pdo->prepare('SELECT Imagen FROM Producto WHERE IdProducto = :id FOR UPDATE');
-                $q->execute([':id' => $id]);
-                $ant = $q->fetchColumn();
-                $pdo->prepare('UPDATE Producto SET Imagen = :img, user_modify = :u WHERE IdProducto = :id')
-                    ->execute([':img' => $archivo, ':u' => $idUsuario, ':id' => $id]);
-                return $ant ?: null;
-            });
-        } catch (Throwable $e) {
-            @unlink($dir . '/' . $archivo); // no dejar archivos huérfanos
-            throw $e;
-        }
-        self::borrarArchivo($anterior);
         return $archivo;
     }
 
+    /** Pasa a la galería la imagen principal que el producto ya tenía (productos anteriores a la galería). */
+    private static function sincronizarPrincipal(PDO $pdo, int $id): void
+    {
+        $pdo->prepare(
+            'INSERT INTO ProductoGaleria (IdProducto, Archivo, Orden)
+             SELECT p.IdProducto, p.Imagen, 0 FROM Producto p
+              WHERE p.IdProducto = :id AND p.Imagen IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM ProductoGaleria g WHERE g.Archivo = p.Imagen)'
+        )->execute([':id' => $id]);
+    }
+
+    /** Imágenes del producto: la principal primero. */
+    public static function imagenes(int $id): array
+    {
+        $pdo = self::pdo();
+        self::sincronizarPrincipal($pdo, $id);
+        $q = $pdo->prepare(
+            'SELECT g.IdProductoGaleria, g.Archivo, (g.Archivo = p.Imagen) AS Principal
+               FROM ProductoGaleria g JOIN Producto p ON p.IdProducto = g.IdProducto
+              WHERE g.IdProducto = :id
+              ORDER BY (g.Archivo = p.Imagen) DESC, g.Orden, g.IdProductoGaleria'
+        );
+        $q->execute([':id' => $id]);
+        return array_map(fn($r) => ['IdProductoGaleria' => (int) $r['IdProductoGaleria'], 'Archivo' => $r['Archivo'], 'Principal' => (int) $r['Principal'] === 1], $q->fetchAll());
+    }
+
+    /** Agrega una imagen a la galería. Si el producto no tenía principal, esta pasa a serlo. */
+    public static function agregarImagen(int $id, string $binario, int $idUsuario): array
+    {
+        $pdo = self::pdo();
+        self::sincronizarPrincipal($pdo, $id);
+        $q = $pdo->prepare('SELECT COUNT(*) FROM ProductoGaleria WHERE IdProducto = :id');
+        $q->execute([':id' => $id]);
+        if ((int) $q->fetchColumn() >= self::IMG_MAX_POR_PRODUCTO) {
+            throw new InvalidArgumentException('Cada producto admite hasta ' . self::IMG_MAX_POR_PRODUCTO . ' imágenes. Elimine alguna para agregar otra.');
+        }
+        $archivo = self::escribirImagen($id, $binario);
+        try {
+            $idImg = self::transaccion(function (PDO $pdo) use ($id, $archivo, $idUsuario) {
+                self::exigirActivo($pdo, $id);
+                $o = $pdo->prepare('SELECT COALESCE(MAX(Orden), 0) + 1 FROM ProductoGaleria WHERE IdProducto = :id');
+                $o->execute([':id' => $id]);
+                $pdo->prepare('INSERT INTO ProductoGaleria (IdProducto, Archivo, Orden, user_create) VALUES (:id, :a, :o, :u)')
+                    ->execute([':id' => $id, ':a' => $archivo, ':o' => (int) $o->fetchColumn(), ':u' => $idUsuario]);
+                $nuevo = (int) $pdo->lastInsertId();
+                $pdo->prepare('UPDATE Producto SET Imagen = :a, user_modify = :u WHERE IdProducto = :id AND Imagen IS NULL')
+                    ->execute([':a' => $archivo, ':u' => $idUsuario, ':id' => $id]);
+                return $nuevo;
+            });
+        } catch (Throwable $e) {
+            self::borrarArchivo($archivo); // no dejar archivos huérfanos
+            throw $e;
+        }
+        return ['IdProductoGaleria' => $idImg, 'Archivo' => $archivo];
+    }
+
+    /** Reemplaza la imagen PRINCIPAL por una nueva (formulario de producto nuevo). */
+    public static function guardarImagen(int $id, string $binario, int $idUsuario): string
+    {
+        $pdo = self::pdo();
+        self::sincronizarPrincipal($pdo, $id);
+        $q = $pdo->prepare('SELECT Imagen FROM Producto WHERE IdProducto = :id');
+        $q->execute([':id' => $id]);
+        $ant = $q->fetchColumn() ?: null;
+
+        $archivo = self::escribirImagen($id, $binario);
+        try {
+            self::transaccion(function (PDO $pdo) use ($id, $archivo, $idUsuario, $ant) {
+                self::exigirActivo($pdo, $id);
+                if ($ant) {
+                    $pdo->prepare('DELETE FROM ProductoGaleria WHERE IdProducto = :id AND Archivo = :a')->execute([':id' => $id, ':a' => $ant]);
+                }
+                $pdo->prepare('INSERT INTO ProductoGaleria (IdProducto, Archivo, Orden, user_create) VALUES (:id, :a, 0, :u)')
+                    ->execute([':id' => $id, ':a' => $archivo, ':u' => $idUsuario]);
+                $pdo->prepare('UPDATE Producto SET Imagen = :a, user_modify = :u WHERE IdProducto = :id')
+                    ->execute([':a' => $archivo, ':u' => $idUsuario, ':id' => $id]);
+            });
+        } catch (Throwable $e) {
+            self::borrarArchivo($archivo);
+            throw $e;
+        }
+        self::borrarArchivo($ant);
+        return $archivo;
+    }
+
+    /** Quita la imagen PRINCIPAL; la siguiente de la galería (si hay) pasa a ser la principal. */
     public static function quitarImagen(int $id, int $idUsuario): void
     {
         $pdo = self::pdo();
-        $q = $pdo->prepare('SELECT Imagen FROM Producto WHERE IdProducto = :id');
+        $q = $pdo->prepare('SELECT g.IdProductoGaleria FROM ProductoGaleria g JOIN Producto p ON p.IdProducto = g.IdProducto AND p.Imagen = g.Archivo WHERE g.IdProducto = :id');
         $q->execute([':id' => $id]);
-        $ant = $q->fetchColumn();
-        $pdo->prepare('UPDATE Producto SET Imagen = NULL, user_modify = :u WHERE IdProducto = :id')
-            ->execute([':u' => $idUsuario, ':id' => $id]);
-        self::borrarArchivo($ant ?: null);
+        $idImg = (int) $q->fetchColumn();
+        if ($idImg > 0) {
+            self::quitarImagenPorId($idImg, $idUsuario);
+            return;
+        }
+        $pdo->prepare('UPDATE Producto SET Imagen = NULL, user_modify = :u WHERE IdProducto = :id')->execute([':u' => $idUsuario, ':id' => $id]);
+    }
+
+    /** Elimina una imagen de la galería (y su archivo). Si era la principal, la siguiente toma su lugar. */
+    public static function quitarImagenPorId(int $idImg, int $idUsuario): void
+    {
+        $archivo = self::transaccion(function (PDO $pdo) use ($idImg, $idUsuario) {
+            $q = $pdo->prepare('SELECT IdProducto, Archivo FROM ProductoGaleria WHERE IdProductoGaleria = :i FOR UPDATE');
+            $q->execute([':i' => $idImg]);
+            $g = $q->fetch();
+            if (!$g) {
+                throw new InvalidArgumentException('La imagen no existe.');
+            }
+            $pdo->prepare('DELETE FROM ProductoGaleria WHERE IdProductoGaleria = :i')->execute([':i' => $idImg]);
+            $p = $pdo->prepare('SELECT Imagen FROM Producto WHERE IdProducto = :id FOR UPDATE');
+            $p->execute([':id' => $g['IdProducto']]);
+            if ($p->fetchColumn() === $g['Archivo']) {
+                $n = $pdo->prepare('SELECT Archivo FROM ProductoGaleria WHERE IdProducto = :id ORDER BY Orden, IdProductoGaleria LIMIT 1');
+                $n->execute([':id' => $g['IdProducto']]);
+                $pdo->prepare('UPDATE Producto SET Imagen = :a, user_modify = :u WHERE IdProducto = :id')
+                    ->execute([':a' => $n->fetchColumn() ?: null, ':u' => $idUsuario, ':id' => $g['IdProducto']]);
+            }
+            return $g['Archivo'];
+        });
+        self::borrarArchivo($archivo);
+    }
+
+    /** Marca una imagen de la galería como la principal del producto. */
+    public static function ponerPrincipal(int $idImg, int $idUsuario): void
+    {
+        $pdo = self::pdo();
+        $q = $pdo->prepare('SELECT IdProducto, Archivo FROM ProductoGaleria WHERE IdProductoGaleria = :i');
+        $q->execute([':i' => $idImg]);
+        $g = $q->fetch();
+        if (!$g) {
+            throw new InvalidArgumentException('La imagen no existe.');
+        }
+        $pdo->prepare('UPDATE Producto SET Imagen = :a, user_modify = :u WHERE IdProducto = :id AND Estado = 1')
+            ->execute([':a' => $g['Archivo'], ':u' => $idUsuario, ':id' => $g['IdProducto']]);
     }
 
     /** Borra el archivo físico (solo nombres seguros, dentro de la carpeta de imágenes). */
@@ -461,7 +624,7 @@ class ProductoModel
         }
     }
 
-    /** Reduce a 600 px máx. conservando proporción; devuelve null si no se pudo. */
+    /** Reduce al máximo de IMG_MAX_PX conservando proporción; devuelve null si no se pudo. */
     private static function reducir(string $bin, array $info, string $mime): ?string
     {
         $src = @imagecreatefromstring($bin);
@@ -469,7 +632,7 @@ class ProductoModel
             return null;
         }
         [$w, $h] = [$info[0], $info[1]];
-        $esc = min(1, 600 / max($w, $h));
+        $esc = min(1, self::IMG_MAX_PX / max($w, $h));
         $nw = max(1, (int) round($w * $esc));
         $nh = max(1, (int) round($h * $esc));
         $dst = imagecreatetruecolor($nw, $nh);

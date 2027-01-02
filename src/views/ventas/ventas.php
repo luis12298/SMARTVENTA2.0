@@ -666,7 +666,7 @@
             <button type="button" class="seg-btn" data-mode="tarjeta" onclick="setPayMode('tarjeta')">Tarjeta</button>
             <button type="button" class="seg-btn" data-mode="transferencia" onclick="setPayMode('transferencia')">Transferencia</button>
             <button type="button" class="seg-btn" id="btnCredito" data-mode="credito" onclick="setPayMode('credito')">Crédito</button>
-            <button type="button" class="seg-btn" disabled title="Aún no disponible">Mixto</button>
+            <button type="button" class="seg-btn" data-mode="mixto" onclick="setPayMode('mixto')">Mixto</button>
         </div>
 
         <div id="payPanel-efectivo">
@@ -689,6 +689,12 @@
 
         <div id="payPanel-transferencia" class="hide">
             <div class="alert-box alert-light mb-0">Se cobrará el total por transferencia.</div>
+        </div>
+
+        <div id="payPanel-mixto" class="hide">
+            <div class="alert-box alert-light mb-2">Pague con varias formas (ej. efectivo + tarjeta). El cambio sale solo del efectivo.</div>
+            <div id="mixLines"></div>
+            <button type="button" class="btn-flat btn-sm btn-outline" onclick="mixAgregar()">+ Agregar forma de pago</button>
         </div>
 
         <div id="payPanel-credito" class="hide">
@@ -716,7 +722,7 @@
             <button type="button" class="btn-flat btn-outline waves-effect modal-close">Cancelar (Esc)</button>
             <button type="button" class="btn green darken-1 waves-effect waves-light" id="payConfirmBtn" onclick="confirmPay()">Cobrar (Enter)</button>
         </div>
-        <div class="key-help">F1 Efectivo &middot; F2 Tarjeta &middot; F3 Transferencia &middot; F4 Crédito &middot; Mixto: próximamente</div>
+        <div class="key-help">F1 Efectivo &middot; F2 Tarjeta &middot; F3 Transferencia &middot; F4 Crédito &middot; F6 Mixto</div>
     </div>
 </div>
 
@@ -794,6 +800,9 @@
 
 <!-- El toast de Bootstrap ya no hace falta: M.toast() crea su propio contenedor -->
 
+<script>
+    <?php readfile(__DIR__ . '/ventas_persistencia.js'); ?>
+</script>
 <script>
     window.__moduleInit = function() {
         /* ---- Bloqueo: sin caja abierta no se puede vender ---- */
@@ -906,15 +915,16 @@
                             code: String(p.code ?? ''),
                             name: p.name,
                             category: p.category || '',
-                            unit: pres ? 'Caja' : unit,
+                            unit: unit, // en las presentaciones ya viene su nombre real (Caja, Rollo, Bobina…)
                             price: Number(p.price),
                             priceMay: Number(p.priceMay) || 0,
                             promoQty: Number(p.promoQty) || 0,
                             promoPrice: Number(p.promoPrice) || 0,
                             stock: Number(p.stock),
+                            service: parseInt(p.service) === 1, // servicio: no lleva inventario
                             factor: Number(p.factor) || 1,
                             isv: parseInt(p.aplicaISV) === 1,
-                            bulk: !pres && /granel/i.test(unit)
+                            bulk: !pres && parseInt(p.decimals) === 1 // unidad marcada "se vende por fracción"
                         };
                     });
                     BASE_STOCK = {};
@@ -964,6 +974,21 @@
         }];
         let activeTicketId = 1;
         let nextTicketId = 2;
+        // Los tickets se guardan en localStorage (ventas_persistencia.js) y se recuperan al volver
+        VentasPersist.conectar({
+            clave: <?= (int) ($_SESSION['IdUsuario'] ?? 0) ?>,
+            vivo: () => !!document.getElementById('tabsHolder'),
+            get: () => ({
+                tickets,
+                activeTicketId,
+                nextTicketId
+            }),
+            set: s => {
+                tickets = s.tickets;
+                activeTicketId = s.activeTicketId;
+                nextTicketId = s.nextTicketId;
+            }
+        });
 
         function activeTicket() {
             return tickets.find(t => t.id === activeTicketId);
@@ -1297,7 +1322,7 @@
             pendingProduct = product;
             document.getElementById('mName').textContent = product.name;
             document.getElementById('mCategory').textContent = product.category;
-            document.getElementById('mStock').textContent = qtyTxt(product.stock);
+            document.getElementById('mStock').textContent = product.service ? 'Servicio' : qtyTxt(product.stock);
             document.getElementById('mUnit').textContent = product.unit;
             document.getElementById('mPrice').textContent = 'L ' + pv(product).toFixed(2);
             mQty.value = 1;
@@ -1372,7 +1397,8 @@
             efectivo: 'Efectivo',
             tarjeta: 'Tarjeta',
             transferencia: 'Transferencia',
-            credito: 'Crédito'
+            credito: 'Crédito',
+            mixto: 'Mixto'
         };
         let payMode = 'efectivo';
         let payTotal = 0;
@@ -1390,8 +1416,97 @@
             document.getElementById('creditDue').value = '';
             cashInput.value = '';
             document.getElementById('chkImprimir').checked = false;
+            mixReset();
             setPayMode('efectivo');
             payModal.open();
+        }
+
+        /* ---------------- Pago mixto (varias formas de pago en una venta) ---------------- */
+        const MIX_MODOS = {
+            efectivo: 'Efectivo',
+            tarjeta: 'Tarjeta',
+            transferencia: 'Transferencia'
+        };
+        let mixLineas = [];
+
+        function mixReset() {
+            mixLineas = [{
+                modo: 'efectivo',
+                monto: ''
+            }, {
+                modo: 'tarjeta',
+                monto: ''
+            }];
+            mixRender();
+        }
+
+        function mixRender() {
+            const cont = document.getElementById('mixLines');
+            if (!cont) return;
+            cont.innerHTML = mixLineas.map((l, i) => `
+                <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
+                    <select class="browser-default" style="flex:1;height:2.4rem;" onchange="mixModo(${i}, this.value)">
+                        ${Object.keys(MIX_MODOS).map(k => `<option value="${k}" ${k === l.modo ? 'selected' : ''}>${MIX_MODOS[k]}</option>`).join('')}
+                    </select>
+                    <input type="number" min="0" step="0.01" placeholder="0.00" value="${l.monto === '' ? '' : l.monto}"
+                        oninput="mixMonto(${i}, this.value)" style="width:110px;margin:0;">
+                    <button type="button" class="btn-flat btn-sm" title="Poner lo que falta" onclick="mixResto(${i})">Resto</button>
+                    ${mixLineas.length > 2 ? `<button type="button" class="btn-flat btn-sm" title="Quitar" onclick="mixQuitar(${i})">&times;</button>` : ''}
+                </div>`).join('');
+        }
+
+        function mixModo(i, v) {
+            mixLineas[i].modo = v;
+            updatePay();
+        }
+
+        function mixMonto(i, v) {
+            mixLineas[i].monto = v;
+            updatePay();
+        }
+
+        function mixAgregar() {
+            if (mixLineas.length >= 6) {
+                showToast('Máximo 6 formas de pago');
+                return;
+            }
+            mixLineas.push({
+                modo: 'transferencia',
+                monto: ''
+            });
+            mixRender();
+            updatePay();
+        }
+
+        function mixQuitar(i) {
+            mixLineas.splice(i, 1);
+            mixRender();
+            updatePay();
+        }
+
+        function mixResto(i) {
+            const otros = mixLineas.reduce((s, l, k) => k === i ? s : s + (parseFloat(l.monto) || 0), 0);
+            const falta = Math.round((payTotal - otros) * 100) / 100;
+            mixLineas[i].monto = falta > 0 ? String(falta) : '';
+            mixRender();
+            updatePay();
+        }
+
+        // Lo que el cliente entrega en cada forma de pago (el cambio solo puede salir del efectivo)
+        function mixResumen() {
+            const r2 = x => Math.round(x * 100) / 100;
+            const partes = mixLineas.map(l => ({
+                modo: l.modo,
+                monto: r2(parseFloat(l.monto) || 0)
+            })).filter(p => p.monto > 0);
+            const efec = r2(partes.filter(p => p.modo === 'efectivo').reduce((s, p) => s + p.monto, 0));
+            const otros = r2(partes.filter(p => p.modo !== 'efectivo').reduce((s, p) => s + p.monto, 0));
+            return {
+                partes,
+                efec,
+                otros,
+                pagado: r2(efec + otros)
+            };
         }
 
         function setPayMode(mode) {
@@ -1423,6 +1538,27 @@
         function computePay() {
             const num = el => parseFloat(el.value) || 0;
             const total = payTotal;
+            if (payMode === 'mixto') {
+                const m = mixResumen();
+                const total = Math.round(payTotal * 100) / 100;
+                const diff = Math.round((m.pagado - total) * 100) / 100;
+                if (m.otros > total + 0.001) {
+                    return {
+                        valid: false,
+                        change: 0,
+                        show: true,
+                        label: 'Tarjeta/transf. excede',
+                        value: Math.round((m.otros - total) * 100) / 100
+                    };
+                }
+                return {
+                    valid: m.partes.length >= 2 && diff >= 0,
+                    change: Math.max(0, diff),
+                    show: true,
+                    label: diff >= 0 ? 'Cambio' : 'Falta',
+                    value: Math.abs(diff)
+                };
+            }
             if (payMode === 'efectivo') {
                 const rec = cashInput.value === '' ? total : num(cashInput);
                 const diff = Math.round((rec - total) * 100) / 100;
@@ -1482,7 +1618,8 @@
             const t = activeTicket();
             const total = ticketTotal(t);
             const imprimir = document.getElementById('chkImprimir').checked;
-            const recibido = payMode === 'efectivo' ? (cashInput.value === '' ? total : parseFloat(cashInput.value) || 0) : 0;
+            const mix = payMode === 'mixto' ? mixResumen() : null;
+            const recibido = payMode === 'efectivo' ? (cashInput.value === '' ? total : parseFloat(cashInput.value) || 0) : (mix ? mix.pagado : 0);
 
             // Solo se envía QUÉ se vende y CUÁNTO: precios, ISV y totales los calcula la base
             const payload = {
@@ -1496,6 +1633,10 @@
                 descValor: t.descuento ? t.descuento.valor : '',
                 fechaVencimiento: credito ? document.getElementById('creditDue').value : '',
                 montoRecibido: recibido,
+                pagos: mix ? JSON.stringify(mix.partes.map(p => ({
+                    idMetodoPago: METODOS[p.modo],
+                    monto: p.monto
+                }))) : '',
                 items: JSON.stringify(t.items.map(i => ({
                     idProducto: i.idProducto,
                     idPresentacion: i.idPresentacion,
@@ -1539,7 +1680,7 @@
                     const cambio = parseFloat(v.Cambio) || 0;
                     // Pagó con: lo recibido en efectivo; tarjeta/transferencia = el total; crédito = 0
                     ultimoPago = {
-                        pagoCon: credito ? 0 : (payMode === 'efectivo' ? recibido : (parseFloat(v.Total) || 0)),
+                        pagoCon: credito ? 0 : ((payMode === 'efectivo' || payMode === 'mixto') ? recibido : (parseFloat(v.Total) || 0)),
                         cambio: credito ? 0 : cambio
                     };
                     try {
@@ -1548,15 +1689,7 @@
                     pintarUltimoPago();
                     showToast('Venta ' + v.NoFactura + ' · ' + money(parseFloat(v.Total)) +
                         (credito ? ' · A crédito de ' + nombreCliente(cliente) : (cambio > 0 ? ' · Cambio ' + money(cambio) : '')));
-                    if (imprimir) {
-                        $.getJSON(API_VENTA, {
-                            action: 'obtener',
-                            id: v.IdFactura
-                        }, d => {
-                            if (d.success) imprimirFactura(d.data);
-                            else showToast('La venta se guardó, pero no se pudo imprimir: ' + (d.error || ''));
-                        }).fail(() => showToast('La venta se guardó, pero no se pudo imprimir la factura'));
-                    }
+                    if (imprimir) imprimirFactura(v.IdFactura);
                 },
                 error: function(xhr) {
                     console.error(xhr.status, xhr.responseText);
@@ -1585,6 +1718,7 @@
                 else showToast('Seleccione un cliente registrado para vender a crédito');
             } else if (e.key === 'F6') {
                 e.preventDefault();
+                setPayMode('mixto');
             } else if (e.key === 'Enter') {
                 e.preventDefault();
                 confirmPay();
@@ -1640,7 +1774,7 @@
                     <td class="text-muted">${esc(p.category)}</td>
                     <td>${esc(p.unit)}</td>
                     <td class="text-end">L ${pv(p).toFixed(2)}</td>
-                    <td class="text-end">${qtyTxt(p.stock)}</td>`;
+                    <td class="text-end">${p.service ? 'Servicio' : qtyTxt(p.stock)}</td>`;
                 tr.onclick = () => selectSearch(i);
                 body.appendChild(tr);
             });
@@ -1924,62 +2058,16 @@
             }
         });
 
-        /* ---------------- Imprimir factura (ticket 80 mm) ---------------- */
-        function imprimirFactura(d) {
-            const n2 = x => (Number(x) || 0).toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
-            const f = d.factura,
-                n = d.negocio || {};
-            const fh = s => {
-                const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
-                return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(s || '');
-            };
-            const lineas = d.detalle.map(x => `
-                <tr><td colspan="3">${esc(x.Producto)}${x.Presentacion ? ' (' + esc(x.Presentacion) + ')' : ''}</td></tr>
-                <tr><td>${qtyTxt(parseFloat(x.Cantidad))} x ${n2(x.PrecioUnitario)}</td><td class="r">${parseFloat(x.Impuesto) > 0 ? 'ISV ' + n2(x.Impuesto) : ''}</td><td class="r">${n2(parseFloat(x.Subtotal) + parseFloat(x.Descuento || 0))}</td></tr>` +
-                (parseFloat(x.Descuento) > 0 ? `<tr><td colspan="2">&nbsp;&nbsp;Descuento</td><td class="r">-${n2(x.Descuento)}</td></tr>` : '')).join('');
-            const tieneDesc = parseFloat(f.Descuento) > 0;
-            const efectivo = f.TipoVenta !== 'Credito' && f.MetodoPago === 'Efectivo';
-            const html = `<!doctype html><html><head><meta charset="utf-8"><title>Factura ${esc(f.NoFactura)}</title>
-<style>
- @page{size:80mm auto;margin:4mm}
- body{font:12px/1.35 monospace;width:72mm;margin:0 auto;color:#000}
- h1{font-size:14px;text-align:center;margin:0}
- .c{text-align:center}.r{text-align:right}
- table{width:100%;border-collapse:collapse}
- hr{border:0;border-top:1px dashed #000;margin:5px 0}
-</style></head><body>
- <h1>${esc(n.Nombre || '')}</h1>
- <div class="c">${n.RTN ? 'RTN: ' + esc(n.RTN) + '<br>' : ''}${esc(n.Direccion || '')}${n.Telefono ? '<br>Tel: ' + esc(n.Telefono) : ''}</div>
- ${n.CAI ? '<div class="c">CAI: ' + esc(n.CAI) + '</div>' : ''}
- <hr>
- <div>Factura: <b>${esc(f.NoFactura)}</b><br>Fecha: ${fh(f.Fecha)}<br>Cliente: ${esc(f.ClienteNombre || 'Consumidor final')}${f.ClienteIdentificacion ? '<br>ID: ' + esc(f.ClienteIdentificacion) : ''}<br>Cajero: ${esc(f.Cajero)}</div>
- <hr><table>${lineas}</table><hr>
- <table>
-  <tr><td>Subtotal</td><td class="r">${n2(f.Subtotal)}</td></tr>
-  ${tieneDesc ? `<tr><td>Descuento</td><td class="r">-${n2(f.Descuento)}</td></tr>` : ''}
-  <tr><td>ISV</td><td class="r">${n2(f.Impuesto)}</td></tr>
-  <tr><td><b>TOTAL</b></td><td class="r"><b>${n2(f.Total)}</b></td></tr>
-  <tr><td>Pago</td><td class="r">${f.TipoVenta === 'Credito' ? 'Crédito' : esc(f.MetodoPago)}</td></tr>
-  ${efectivo ? `<tr><td>Recibido</td><td class="r">${n2(f.MontoRecibido)}</td></tr><tr><td>Cambio</td><td class="r">${n2(f.Cambio)}</td></tr>` : ''}
- </table><hr>
- <div class="c">¡Gracias por su compra!</div>
-</body></html>`;
+        /* ---------------- Imprimir factura (ticket 80 mm) ----------------
+           El ticket se arma en /reports/factura.php; aquí solo se abre en un marco oculto que imprime. */
+        function imprimirFactura(idFactura) {
             let fr = document.getElementById('facPrintFrame');
             if (fr) fr.remove();
             fr = document.createElement('iframe');
             fr.id = 'facPrintFrame';
             fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            fr.src = '../../reports/factura.php?auto=1&id=' + encodeURIComponent(idFactura);
             document.body.appendChild(fr);
-            fr.contentDocument.open();
-            fr.contentDocument.write(html);
-            fr.contentDocument.close();
-            setTimeout(() => {
-                fr.contentWindow.focus();
-                fr.contentWindow.print();
-            }, 250);
         }
 
         /* ---------------- Cotizaciones ---------------- */
@@ -2152,58 +2240,22 @@
         }
 
         function imprimirCotizacionDoc(r) {
-            const dinero = n => (Number(n) || 0).toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
-            const qty = n => String(parseFloat(Number(n).toFixed(3)));
-            const fecha = s => s ? String(s).substring(0, 10).split('-').reverse().join('/') : '—';
-            const c = r.cotizacion;
-            const n = r.negocio || {};
-            const css = `body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:28px;font-size:12px}
-                .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #333;padding-bottom:10px;margin-bottom:12px}
-                h1{font-size:20px;margin:0}.sub{color:#555;margin-top:3px}h2{font-size:18px;margin:0;text-align:right}
-                .meta{color:#444;text-align:right;margin-top:3px}.box{border:1px solid #bbb;border-radius:4px;padding:8px 10px;margin-bottom:12px}
-                table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left}
-                th{background:#eee;border-top:1px solid #999;border-bottom:1px solid #999}.r{text-align:right}
-                .tot{width:260px;margin-left:auto;margin-top:10px}.tot td{border:0;padding:3px 6px}.tot .g td{font-size:15px;font-weight:bold;border-top:2px solid #333}
-                .pie{margin-top:26px;color:#555;font-size:11px;border-top:1px solid #ccc;padding-top:8px}
-                .anul{color:#c00;font-weight:bold;font-size:16px;text-align:center;margin:6px 0}
-                tr{page-break-inside:avoid}thead{display:table-header-group}`;
-            const filas = r.detalle.map(l => `<tr><td>${esc(l.Codigo)}</td><td>${esc(l.Nombre)}</td><td>${esc(l.Unidad)}</td>
-                <td class="r">${qty(l.Cantidad)}</td><td class="r">${dinero(l.PrecioUnitario)}</td><td class="r">${dinero(l.Subtotal)}</td></tr>`).join('');
-            const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.NoCotizacion)}</title><style>${css}</style></head><body>
-                <div class="top"><div><h1>${esc(n.Nombre || '')}</h1>
-                    <div class="sub">${esc([n.RTN ? 'RTN ' + n.RTN : '', n.Telefono, n.Correo].filter(Boolean).join(' · '))}</div>
-                    <div class="sub">${esc(n.Direccion || '')}</div></div>
-                    <div><h2>COTIZACIÓN</h2><div class="meta"><strong>${esc(c.NoCotizacion)}</strong></div>
-                    <div class="meta">Fecha: ${esc(fecha(c.Fecha))}</div><div class="meta">Válida hasta: <strong>${esc(fecha(c.ValidaHasta))}</strong></div></div></div>
-                ${c.Estado === 'Anulada' ? '<div class="anul">COTIZACIÓN ANULADA</div>' : ''}
-                <div class="box"><strong>Cliente:</strong> ${esc(c.ClienteNombre)}
-                    ${c.ClienteIdentificacion && c.IdCliente != 1 ? ' · ID ' + esc(c.ClienteIdentificacion) : ''}${c.ClienteTelefono ? ' · Tel. ' + esc(c.ClienteTelefono) : ''}
-                    <br><span style="color:#555">Atendió: ${esc(c.Vendedor)}${Number(c.EsMayorista) ? ' · Precios de mayorista' : ''}</span></div>
-                <table><thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th class="r">Cantidad</th><th class="r">Precio</th><th class="r">Importe</th></tr></thead><tbody>${filas}</tbody></table>
-                <table class="tot"><tr><td>Subtotal</td><td class="r">${money(c.Subtotal)}</td></tr><tr><td>ISV</td><td class="r">${money(c.Impuesto)}</td></tr>
-                    <tr class="g"><td>TOTAL</td><td class="r">${money(c.Total)}</td></tr></table>
-                ${c.Observacion ? `<div class="box" style="margin-top:14px"><strong>Observaciones:</strong> ${esc(c.Observacion)}</div>` : ''}
-                <div class="pie">Cotización válida hasta el ${esc(fecha(c.ValidaHasta))}. Precios y existencias sujetos a cambio sin previo aviso. Este documento no es una factura.</div>
-                </body></html>`;
+            // El documento se arma en /reports/cotizacion.php; aquí solo se abre en un marco oculto que imprime.
             let fr = document.getElementById('cotPrintFrame');
             if (fr) fr.remove();
             fr = document.createElement('iframe');
             fr.id = 'cotPrintFrame';
             fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            fr.src = '../../reports/cotizacion.php?auto=1&id=' + encodeURIComponent(r.cotizacion.IdCotizacion);
             document.body.appendChild(fr);
-            fr.contentDocument.open();
-            fr.contentDocument.write(html);
-            fr.contentDocument.close();
-            setTimeout(() => {
-                fr.contentWindow.focus();
-                fr.contentWindow.print();
-            }, 250);
         }
 
         Object.assign(window, {
+            mixModo,
+            mixMonto,
+            mixAgregar,
+            mixQuitar,
+            mixResto,
             addByBarcode,
             clearCliente,
             openSearch,

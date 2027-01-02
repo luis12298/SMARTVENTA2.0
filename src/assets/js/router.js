@@ -113,9 +113,12 @@
     /* ──────────────────────────────────────────────────────
        CARGAR MÓDULO VÍA AJAX
     ────────────────────────────────────────────────────── */
+    let currentUri = null;   // módulo que está en pantalla
+
     function loadRoute(uri, pushState = true) {
         uri = (uri || 'dashboard').replace(/^\/+/, '');
         if (uri === 'index.php') uri = 'dashboard';
+        currentUri = uri;
 
         // 1. Limpiar módulo anterior
         cleanModule();
@@ -207,11 +210,19 @@
         loadRoute($(this).data('route'));
     });
 
+    // Los enlaces vacíos (<a href="#!">: la X de los modales, botones, etc.) no deben navegar:
+    // cambiaban la dirección a /ventas#! y el módulo se recargaba, perdiendo lo que el usuario tenía en pantalla
+    $(document).on('click', 'a[href="#!"], a[href="#"]', function (e) {
+        e.preventDefault();
+    });
+
     // Back / forward del browser
     window.addEventListener('popstate', function (e) {
         const uri = e.state?.uri
             ?? location.pathname.replace(/^\/+/, '')
             ?? 'dashboard';
+        // Si solo cambió el "#" de la dirección seguimos en el mismo módulo: no se recarga
+        if (uri === currentUri) return;
         loadRoute(uri, false);
     });
 

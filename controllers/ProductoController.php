@@ -22,9 +22,22 @@ class ProductoController
 
         $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
+        // Crear, editar o eliminar productos: solo Administrador y Jefe (el cajero solo consulta/vende)
+        if (
+            in_array($action, ['imagen_guardar', 'imagen_agregar', 'imagen_eliminar', 'imagen_principal', 'guardar', 'actualizar', 'eliminar', 'unidad_crear', 'unidad_decimales'], true)
+            && !in_array($_SESSION['rol'] ?? '', ['Administrador', 'Jefe'], true)
+        ) {
+            http_response_code(403);
+            self::responder(['success' => false, 'error' => 'No tiene permiso para modificar productos.']);
+        }
+
         try {
             match ($action) {
                 'imagen_guardar'  => self::imagen_guardar($idUsuario),
+                'imagenes'        => self::responder(['success' => true, 'data' => ProductoModel::imagenes(self::idProducto())]),
+                'imagen_agregar'  => self::imagen_agregar($idUsuario),
+                'imagen_eliminar' => self::imagen_eliminar($idUsuario),
+                'imagen_principal' => self::imagen_principal($idUsuario),
                 'ventas_producto' => self::ventas_productos(),
                 'listar'          => self::listar(),
                 'obtener'         => self::obtener(),
@@ -33,6 +46,8 @@ class ProductoController
                 'eliminar'        => self::eliminar($idUsuario),
                 'categorias'      => self::responder(ProductoModel::categorias()),
                 'unidades'        => self::responder(ProductoModel::unidades()),
+                'unidad_crear'    => self::responder(['success' => true, 'id' => ProductoModel::crearUnidad((string) ($_POST['prefijo'] ?? ''), (string) ($_POST['nombre'] ?? ''), $idUsuario, ($_POST['decimales'] ?? '0') === '1')]),
+                'unidad_decimales' => self::unidad_decimales($idUsuario),
                 default           => self::responder(['success' => false, 'error' => 'Acción no válida.']),
             };
         } catch (InvalidArgumentException $e) {
@@ -89,6 +104,53 @@ class ProductoController
         self::responder(['success' => true]);
     }
 
+    private static function idProducto(): int
+    {
+        $id = (int) ($_POST['id'] ?? $_GET['id'] ?? 0);
+        if ($id <= 0) {
+            throw new InvalidArgumentException('Producto no válido.');
+        }
+        return $id;
+    }
+
+    private static function idImagen(): int
+    {
+        $id = (int) ($_POST['idImagen'] ?? 0);
+        if ($id <= 0) {
+            throw new InvalidArgumentException('Imagen no válida.');
+        }
+        return $id;
+    }
+
+    /** Agrega una imagen a la galería: POST id + archivo "imagen". */
+    private static function imagen_agregar(int $idUsuario): void
+    {
+        $id = self::idProducto();
+        $f = $_FILES['imagen'] ?? null;
+        if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $e = $f['error'] ?? UPLOAD_ERR_NO_FILE;
+            throw new InvalidArgumentException(
+                in_array($e, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+                    ? 'La imagen es demasiado grande.'
+                    : 'No se recibió ninguna imagen.'
+            );
+        }
+        $r = ProductoModel::agregarImagen($id, (string) file_get_contents($f['tmp_name']), $idUsuario);
+        self::responder(['success' => true] + $r);
+    }
+
+    private static function imagen_eliminar(int $idUsuario): void
+    {
+        ProductoModel::quitarImagenPorId(self::idImagen(), $idUsuario);
+        self::responder(['success' => true]);
+    }
+
+    private static function imagen_principal(int $idUsuario): void
+    {
+        ProductoModel::ponerPrincipal(self::idImagen(), $idUsuario);
+        self::responder(['success' => true]);
+    }
+
     /** Sube o quita la imagen: POST id + archivo "imagen", o quitar=1. */
     private static function imagen_guardar(int $idUsuario): void
     {
@@ -132,6 +194,9 @@ class ProductoController
         $codigo = trim($_POST['codigo'] ?? '');
         if ($nombre === '' || ProductoModel::largo($nombre) > 150) {
             throw new InvalidArgumentException('El nombre es obligatorio (máx. 150 caracteres).');
+        }
+        if ($codigo === '' && $esNuevo) {
+            $codigo = ProductoModel::siguienteCodigo(); // sin código: se genera PRD-0001...
         }
         if ($codigo === '' || ProductoModel::largo($codigo) > 50) {
             throw new InvalidArgumentException('El código es obligatorio (máx. 50 caracteres).');
@@ -252,6 +317,16 @@ class ProductoController
             throw new InvalidArgumentException("$etiqueta no es válido.");
         }
         return $v;
+    }
+
+    private static function unidad_decimales(int $idUsuario): void
+    {
+        $id = (int) ($_POST['id'] ?? 0);
+        if ($id <= 0) {
+            throw new InvalidArgumentException('Seleccione una unidad.');
+        }
+        ProductoModel::unidadDecimales($id, ($_POST['valor'] ?? '0') === '1', $idUsuario);
+        self::responder(['success' => true]);
     }
 
     private static function responder(array $data): void

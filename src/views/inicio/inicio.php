@@ -124,6 +124,13 @@
                 ruta: 'productos'
             },
             {
+                titulo: 'Servicios',
+                desc: 'Registrar, editar los servicios',
+                img: IMG + 'servicios.png',
+                icono: 'bi-box-seam',
+                ruta: 'servicios'
+            },
+            {
                 titulo: 'Inventario',
                 desc: 'Ver existencias, entradas y salidas de productos',
                 img: IMG + 'inventario.png',

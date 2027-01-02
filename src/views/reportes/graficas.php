@@ -38,6 +38,157 @@
     .gr-prod-lista {
         margin-top: 10px;
     }
+
+    /* Resultado: gastado / vendido / ganado */
+    .gr-res {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+    }
+
+    .gr-res-item {
+        flex: 1 1 220px;
+        border-left: 8px solid #999;
+        background: #fafafa;
+        border-radius: 6px;
+        padding: 12px 18px;
+    }
+
+    .gr-res-item .t {
+        font-size: 15px;
+        color: #616161;
+        text-transform: uppercase;
+        letter-spacing: .5px;
+    }
+
+    .gr-res-item .v {
+        font-size: 40px;
+        font-weight: 700;
+        line-height: 1.15;
+    }
+
+    .gr-res-item .s {
+        font-size: 13px;
+        color: #757575;
+    }
+
+    .gr-res-gasto {
+        border-color: #ef6c00;
+    }
+
+    .gr-res-gasto .v {
+        color: #ef6c00;
+    }
+
+    .gr-res-venta {
+        border-color: #1976d2;
+    }
+
+    .gr-res-venta .v {
+        color: #1976d2;
+    }
+
+    .gr-res-gana {
+        border-color: #2e7d32;
+    }
+
+    .gr-res-gana .v {
+        color: #2e7d32;
+    }
+
+    .gr-res-gana.neg {
+        border-color: #c62828;
+    }
+
+    .gr-res-gana.neg .v {
+        color: #c62828;
+    }
+
+    #chResultado svg {
+        max-width: 460px;
+        margin: 0 auto;
+    }
+
+    .gr-pie-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+    }
+
+    .gr-pie-wrap .gr-chart {
+        flex: 1 1 320px;
+        max-width: 460px;
+    }
+
+    .gr-pie-leyenda {
+        flex: 1 1 260px;
+    }
+
+    .gr-pie-leyenda .it {
+        border-left: 8px solid #999;
+        padding: 6px 14px;
+        margin-bottom: 12px;
+        background: #fafafa;
+        border-radius: 6px;
+    }
+
+    .gr-pie-leyenda .t {
+        font-size: 14px;
+        color: #616161;
+        text-transform: uppercase;
+    }
+
+    .gr-pie-leyenda .v {
+        font-size: 32px;
+        font-weight: 700;
+        line-height: 1.15;
+    }
+
+    .gr-pie-leyenda .p {
+        font-size: 13px;
+        color: #757575;
+    }
+
+    .gr-ganancia {
+        text-align: center;
+        margin-top: 14px;
+        padding: 14px;
+        border-radius: 8px;
+        background: #e8f5e9;
+        border: 2px solid #2e7d32;
+    }
+
+    .gr-ganancia .t {
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: #2e7d32;
+    }
+
+    .gr-ganancia .v {
+        font-size: 52px;
+        font-weight: 800;
+        line-height: 1.1;
+        color: #2e7d32;
+    }
+
+    .gr-ganancia .s {
+        font-size: 14px;
+        color: #616161;
+    }
+
+    .gr-ganancia.neg {
+        background: #ffebee;
+        border-color: #c62828;
+    }
+
+    .gr-ganancia.neg .t,
+    .gr-ganancia.neg .v {
+        color: #c62828;
+    }
 </style>
 
 <div class="row">
@@ -87,6 +238,26 @@
         </div>
 
         <div class="alert-box alert-danger d-none" id="grError"></div>
+
+        <!-- Resultado: lo que gasté, lo que vendí y lo que gané -->
+        <div class="card card-top-success">
+            <div class="card-header">
+                <h3 class="card-header-title"><i class="bi bi-cash-coin me-2"></i>Lo que gasté, lo que vendí y lo que gané <small class="text-muted" id="resRango"></small></h3>
+            </div>
+            <div class="card-content">
+                <div class="gr-pie-wrap">
+                    <div class="gr-chart" id="chResultado"></div>
+                    <div class="gr-pie-leyenda" id="leyendaResultado"></div>
+                </div>
+                <div class="gr-ganancia" id="resGanaBox">
+                    <div class="t">Ganancia</div>
+                    <div class="v" id="resGanado">L 0.00</div>
+                    <div class="s" id="resMargen">Margen 0%</div>
+                    <div class="s" id="resAnterior">&nbsp;</div>
+                </div>
+                <p class="form-hint">La ganancia es el total de TODO el período elegido (no por día): Vendí − Gasté. El costo se calcula con el precio de compra actual de cada producto; el ISV no se cuenta como venta.</p>
+            </div>
+        </div>
 
         <!-- Resumen -->
         <div class="row mb-0">
@@ -293,8 +464,75 @@
             $('#leyendaVentas').html(
                 `<span><span class="gr-dot" style="background:${C_ACTUAL}"></span>${fechaTxt(d.desde)} – ${fechaTxt(d.hasta)}</span>` +
                 (p ? `<span><span class="gr-dot" style="background:${C_ANTERIOR}"></span>${fechaTxt(p.desde)} – ${fechaTxt(p.hasta)} (anterior)</span>` : ''));
+            pintarResultado();
             dibujarVentas();
             dibujarProductos();
+        }
+
+        // ---------- resultado: gasté / vendí / gané ----------
+        const C_GASTO = '#ef6c00';
+        const C_VENTA = '#1976d2';
+        const C_GANA = '#2e7d32';
+        const C_PERDIDA = '#c62828';
+
+        function pintarResultado() {
+            const d = ultimo;
+            const r = d.resultado;
+            const p = d.anterior ? d.anterior.resultado : null;
+            $('#resRango').text('· ' + fechaTxt(d.desde) + ' – ' + fechaTxt(d.hasta));
+            $('#resGanado').text(money(r.ganado));
+            $('#resGanaBox').toggleClass('neg', r.ganado < 0);
+            $('#resMargen').text(r.ganado < 0 ? 'Pérdida en el período (' + fechaTxt(d.desde) + ' – ' + fechaTxt(d.hasta) + ')' :
+                'Margen ' + r.margen.toFixed(1) + '% sobre lo vendido · total del período ' + fechaTxt(d.desde) + ' – ' + fechaTxt(d.hasta));
+            if (p) {
+                const dif = r.ganado - p.ganado;
+                $('#resAnterior').text('Período anterior: ' + money(p.ganado) + ' · ' + (dif >= 0 ? '▲ +' : '▼ −') + money(Math.abs(dif)));
+            } else {
+                $('#resAnterior').html('&nbsp;');
+            }
+            const tot = r.gastado + r.vendido;
+            const pc = v => tot > 0 ? (v / tot * 100).toFixed(1) + '%' : '0%';
+            $('#leyendaResultado').html(
+                `<div class="it" style="border-color:${C_GASTO}"><div class="t">Gasté</div><div class="v" style="color:${C_GASTO}">${money(r.gastado)}</div><div class="p">Costo de lo vendido</div></div>` +
+                `<div class="it" style="border-color:${C_VENTA}"><div class="t">Vendí</div><div class="v" style="color:${C_VENTA}">${money(r.vendido)}</div><div class="p">Sin ISV, menos devoluciones</div></div>`);
+            dibujarResultado();
+        }
+
+        function dibujarResultado() {
+            const d = ultimo;
+            const box = document.getElementById('chResultado');
+            const r = d.resultado;
+            const g = Math.max(0, r.gastado);
+            const v = Math.max(0, r.vendido);
+            const tot = g + v;
+            if (tot <= 0) {
+                box.innerHTML = '<div class="empty-row"><i class="bi bi-inbox"></i>No hay ventas en este período.</div>';
+                return;
+            }
+            const S = 420,
+                c = S / 2,
+                R = 190;
+            const pt = a => [c + R * Math.cos(a), c + R * Math.sin(a)];
+            const trozo = (a0, a1, color, txt) => {
+                if (a1 - a0 >= 2 * Math.PI - 1e-6) return `<circle cx="${c}" cy="${c}" r="${R}" fill="${color}"><title>${esc(txt)}</title></circle>`;
+                const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+                return `<path d="M${c},${c} L${x0},${y0} A${R},${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1} Z" fill="${color}" stroke="#fff" stroke-width="3"><title>${esc(txt)}</title></path>`;
+            };
+            const aG = g / tot * 2 * Math.PI;
+            const ini = -Math.PI / 2;
+            let s = `<svg viewBox="0 0 ${S} ${S}" role="img" aria-label="Gasté contra vendí">`;
+            if (g > 0) s += trozo(ini, ini + aG, C_GASTO, 'Gasté: ' + money(r.gastado));
+            if (v > 0) s += trozo(ini + aG, ini + 2 * Math.PI, C_VENTA, 'Vendí: ' + money(r.vendido));
+            const etq = (a0, a1, txt) => {
+                const m = (a0 + a1) / 2,
+                    [x, y] = [c + R * 0.62 * Math.cos(m), c + R * 0.62 * Math.sin(m)];
+                return `<text x="${x}" y="${y + 8}" font-size="26" font-weight="700" text-anchor="middle" fill="#fff">${txt}</text>`;
+            };
+            const pct = x => (x / tot * 100).toFixed(x / tot >= 0.1 ? 0 : 1) + '%';
+            if (g > 0 && g / tot >= 0.04) s += etq(ini, ini + aG, pct(g));
+            if (v > 0 && v / tot >= 0.04) s += etq(ini + aG, ini + 2 * Math.PI, pct(v));
+            s += '</svg>';
+            box.innerHTML = s;
         }
 
         // ---------- gráfica de barras agrupadas ----------
@@ -384,6 +622,7 @@
             clearTimeout(tmr);
             tmr = setTimeout(() => {
                 if (ultimo) {
+                    dibujarResultado();
                     dibujarVentas();
                     dibujarProductos();
                 }

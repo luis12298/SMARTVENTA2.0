@@ -69,6 +69,19 @@ class VentaModel
                 ]);
             }
 
+            // Pago mixto: las partes se guardan aquí (misma transacción) y sp_venta_finalizar las valida
+            if (!empty($d['pagos'])) {
+                $esMixto = $pdo->prepare('SELECT COUNT(*) FROM MetodoPago WHERE IdMetodoPago = ? AND Nombre = \'Mixto\'');
+                $esMixto->execute([$d['idMetodoPago']]);
+                if ((int) $esMixto->fetchColumn() !== 1) {
+                    throw new InvalidArgumentException('Las formas de pago no corresponden al método Mixto.');
+                }
+                $ins = $pdo->prepare('INSERT INTO VentaPago (IdFactura, IdMetodoPago, Monto, user_create) VALUES (?, ?, ?, ?)');
+                foreach ($d['pagos'] as $pg) {
+                    $ins->execute([$idFactura, $pg['idMetodoPago'], $pg['monto'], $idUsuario]);
+                }
+            }
+
             $venta = self::llamar($pdo, 'CALL sp_venta_finalizar(?, ?, ?, ?, ?, ?, ?, ?, ?)', [
                 $idFactura,
                 $idCaja,
@@ -138,7 +151,19 @@ class VentaModel
              FROM Configuracion ORDER BY IdConfiguracion LIMIT 1'
         )->fetch();
 
-        return ['negocio' => $negocio ?: null, 'factura' => $factura, 'detalle' => $stmt->fetchAll()];
+        // Pago mixto: las formas de pago usadas (lo aplicado a la venta, sin el cambio)
+        $pagos = [];
+        if (($factura['MetodoPago'] ?? '') === 'Mixto') {
+            $q = $pdo->prepare(
+                'SELECT mp.Nombre AS Metodo, vp.Monto
+                 FROM VentaPago vp JOIN MetodoPago mp ON mp.IdMetodoPago = vp.IdMetodoPago
+                 WHERE vp.IdFactura = :id ORDER BY vp.IdVentaPago'
+            );
+            $q->execute([':id' => $idFactura]);
+            $pagos = $q->fetchAll();
+        }
+
+        return ['negocio' => $negocio ?: null, 'factura' => $factura, 'detalle' => $stmt->fetchAll(), 'pagos' => $pagos];
     }
 
     /* =====================================================================

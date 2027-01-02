@@ -48,13 +48,13 @@ class CompraModel
                     u.Nombre AS unit, p.PrecioCompra AS cost, p.Stock AS stock, 1 AS factor
                FROM Producto p
                JOIN Unidad u ON u.IdUnidad = p.IdUnidad
-              WHERE p.Estado = 1
+              WHERE p.Estado = 1 AND p.EsServicio = 0
              UNION ALL
              SELECT p.IdProducto, pp.IdPresentacion, pp.Codigo, CONCAT(p.Nombre, ' - ', pp.Nombre),
                     'Caja', pp.PrecioCompra, p.Stock, pp.Factor
                FROM ProductoPresentacion pp
                JOIN Producto p ON p.IdProducto = pp.IdProducto
-              WHERE pp.Estado = 1 AND p.Estado = 1
+              WHERE pp.Estado = 1 AND p.Estado = 1 AND p.EsServicio = 0
               ORDER BY name"
         )->fetchAll();
     }

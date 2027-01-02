@@ -67,6 +67,12 @@ class ReporteController
 
     private static function generar(): void
     {
+        self::responder(['success' => true, 'reporte' => self::datos()]);
+    }
+
+    /** Arma el reporte según los filtros de $_POST/$_GET (lo usa también reports/reporte.php para imprimir). */
+    public static function datos(): array
+    {
         $tipo = (string) ($_POST['tipo'] ?? $_GET['tipo'] ?? '');
         $cat  = ReporteModel::catalogo();
         if (!isset($cat[$tipo])) {
@@ -108,18 +114,15 @@ class ReporteController
 
         $r = ReporteModel::generar($tipo, $f);
         $u = (string) ($_SESSION['Usuario'] ?? $_SESSION['NombreCompleto'] ?? '');
-        self::responder([
-            'success' => true,
-            'reporte' => $r + [
-                'tipo'     => $tipo,
-                'titulo'   => $cat[$tipo][0],
-                'desde'    => $desde,
-                'hasta'    => $hasta,
-                'negocio'  => ReporteModel::negocio(),
-                'generado' => date('Y-m-d H:i:s'),
-                'usuario'  => $u,
-            ],
-        ]);
+        return $r + [
+            'tipo'     => $tipo,
+            'titulo'   => $cat[$tipo][0],
+            'desde'    => $desde,
+            'hasta'    => $hasta,
+            'negocio'  => ReporteModel::negocio(),
+            'generado' => date('Y-m-d H:i:s'),
+            'usuario'  => $u,
+        ];
     }
 
     private static function responder(array $data): void
@@ -128,4 +131,6 @@ class ReporteController
         exit;
     }
 }
-ReporteController::handle();
+if (!defined('REPORTE_LIB')) {
+    ReporteController::handle();
+}

@@ -56,6 +56,45 @@ class GraficasModel
         return (float) $stmt->fetchColumn();
     }
 
+    /**
+     * Resultado del período: lo VENDIDO (sin ISV, neto de devoluciones), lo GASTADO (costo de lo vendido
+     * según el costo actual del producto, neto de devoluciones) y lo GANADO (vendido - gastado).
+     * Misma lógica que "Ventas por producto" de Reportes.
+     */
+    private static function resultado(PDO $pdo, string $desde, string $hasta): array
+    {
+        $stmt = $pdo->prepare(
+            "SELECT COALESCE(SUM(x.Venta), 0) AS Venta, COALESCE(SUM(x.Costo), 0) AS Costo
+               FROM (
+                    SELECT SUM(d.Subtotal) - COALESCE(MAX(dv.Monto), 0) AS Venta,
+                           (SUM(d.CantidadBase) - COALESCE(MAX(dv.Cant), 0)) * p.PrecioCompra AS Costo
+                      FROM DetalleFactura d
+                      JOIN Factura fa ON fa.IdFactura = d.IdFactura AND fa.Estado = 'Emitida'
+                      JOIN Producto p ON p.IdProducto = d.IdProducto
+                      LEFT JOIN (
+                           SELECT dn.IdProducto, SUM(dn.CantidadBase) AS Cant, SUM(dn.Subtotal) AS Monto
+                             FROM DetalleNotaCredito dn
+                             JOIN NotaCredito nc ON nc.IdNotaCredito = dn.IdNotaCredito AND nc.Estado = 'Emitida'
+                             JOIN Factura f2     ON f2.IdFactura = nc.IdFactura
+                            WHERE f2.Estado = 'Emitida' AND f2.Fecha >= :d1 AND f2.Fecha < :h1 + INTERVAL 1 DAY
+                            GROUP BY dn.IdProducto
+                      ) dv ON dv.IdProducto = d.IdProducto
+                     WHERE fa.Fecha >= :d2 AND fa.Fecha < :h2 + INTERVAL 1 DAY
+                     GROUP BY p.IdProducto, p.PrecioCompra
+               ) x"
+        );
+        $stmt->execute([':d1' => $desde, ':h1' => $hasta, ':d2' => $desde, ':h2' => $hasta]);
+        $f = $stmt->fetch();
+        $venta = round((float) $f['Venta'], 2);
+        $costo = round((float) $f['Costo'], 2);
+        return [
+            'vendido'  => $venta,
+            'gastado'  => $costo,
+            'ganado'   => round($venta - $costo, 2),
+            'margen'   => $venta > 0 ? round(($venta - $costo) / $venta * 100, 1) : 0.0,
+        ];
+    }
+
     /** Claves de cada barra del rango ('Y-m-d' o 'Y-m'). */
     private static function claves(string $desde, string $hasta, string $agrupar): array
     {
@@ -143,6 +182,7 @@ class GraficasModel
                 'devoluciones' => round(self::devoluciones($pdo, $desde, $hasta), 2),
                 'serie' => $serieA,
             ],
+            'resultado' => self::resultado($pdo, $desde, $hasta),
             'anterior' => null,
             'productos' => self::topProductos($pdo, $desde, $hasta, $metrica, $limite),
         ];
@@ -165,6 +205,7 @@ class GraficasModel
                 'credito' => round($ant['credito'], 2),
                 'devoluciones' => round(self::devoluciones($pdo, $pDesde, $pHasta), 2),
                 'serie' => $serieP,
+                'resultado' => self::resultado($pdo, $pDesde, $pHasta),
             ];
         }
         return $res;

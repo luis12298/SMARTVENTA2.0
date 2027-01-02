@@ -130,18 +130,31 @@ class CajaModel
     public static function desglose(int $idCaja): array
     {
         $stmt = self::pdo()->prepare(
-            "SELECT m.Origen, COALESCE(mp.Nombre, '—') AS Metodo, SUM(m.Monto) AS Total, COUNT(*) AS Cantidad
-             FROM CajaMovimientos m
-             LEFT JOIN Venta        v  ON m.Origen = 'Venta' AND v.IdVenta        = m.IdReferencia
-             LEFT JOIN AbonoCredito a  ON m.Origen = 'Abono' AND a.IdAbonoCredito = m.IdReferencia
-             LEFT JOIN NotaCredito  nc ON m.Origen = 'Devolucion' AND nc.IdNotaCredito = m.IdReferencia
-             LEFT JOIN PagoProveedor pg ON m.Origen = 'PagoProveedor' AND pg.IdPago = m.IdReferencia
-             LEFT JOIN MetodoPago   mp ON mp.IdMetodoPago = COALESCE(v.IdMetodoPago, a.IdMetodoPago, nc.IdMetodoPago, pg.IdMetodoPago)
-             WHERE m.IdCaja = :id AND m.Estado = 'Activo' AND m.Origen IN ('Venta', 'Abono', 'Devolucion', 'PagoProveedor')
-             GROUP BY m.Origen, mp.Nombre
-             ORDER BY m.Origen, mp.Nombre"
+            "SELECT Origen, Metodo, SUM(Monto) AS Total, COUNT(*) AS Cantidad
+             FROM (
+                 -- Todo lo que se cobró/pagó en UNA sola forma (las ventas mixtas se separan abajo)
+                 SELECT m.Origen, COALESCE(mp.Nombre, '—') AS Metodo, m.Monto AS Monto
+                 FROM CajaMovimientos m
+                 LEFT JOIN Venta        v  ON m.Origen = 'Venta' AND v.IdVenta        = m.IdReferencia
+                 LEFT JOIN AbonoCredito a  ON m.Origen = 'Abono' AND a.IdAbonoCredito = m.IdReferencia
+                 LEFT JOIN NotaCredito  nc ON m.Origen = 'Devolucion' AND nc.IdNotaCredito = m.IdReferencia
+                 LEFT JOIN PagoProveedor pg ON m.Origen = 'PagoProveedor' AND pg.IdPago = m.IdReferencia
+                 LEFT JOIN MetodoPago   mp ON mp.IdMetodoPago = COALESCE(v.IdMetodoPago, a.IdMetodoPago, nc.IdMetodoPago, pg.IdMetodoPago)
+                 WHERE m.IdCaja = :id1 AND m.Estado = 'Activo' AND m.Origen IN ('Venta', 'Abono', 'Devolucion', 'PagoProveedor')
+                   AND NOT (m.Origen = 'Venta' AND mp.Nombre = 'Mixto')
+                 UNION ALL
+                 -- Ventas pagadas en varias formas: cada parte cuenta en su forma de pago
+                 SELECT 'Venta', mx.Nombre, vp.Monto
+                 FROM CajaMovimientos m
+                 JOIN Venta     v  ON m.Origen = 'Venta' AND v.IdVenta = m.IdReferencia
+                 JOIN VentaPago vp ON vp.IdVenta = v.IdVenta
+                 JOIN MetodoPago mx ON mx.IdMetodoPago = vp.IdMetodoPago
+                 WHERE m.IdCaja = :id2 AND m.Estado = 'Activo'
+             ) t
+             GROUP BY Origen, Metodo
+             ORDER BY Origen, Metodo"
         );
-        $stmt->execute([':id' => $idCaja]);
+        $stmt->execute([':id1' => $idCaja, ':id2' => $idCaja]);
         return $stmt->fetchAll();
     }
 
