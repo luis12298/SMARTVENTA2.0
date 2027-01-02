@@ -178,6 +178,22 @@ $efectivo = !$credito && $f['MetodoPago'] === 'Efectivo';
             <td>Pago</td>
             <td class="r"><?= $credito ? 'Crédito' : $e($f['MetodoPago']) ?></td>
         </tr>
+        <?php foreach (($d['pagos'] ?? []) as $pg): ?>
+            <tr>
+                <td>&nbsp;&nbsp;<?= $e($pg['Metodo']) ?></td>
+                <td class="r"><?= $n2($pg['Monto']) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        <?php if (!$credito && $f['MetodoPago'] === 'Mixto' && (float) $f['Cambio'] > 0): ?>
+            <tr>
+                <td>Recibido</td>
+                <td class="r"><?= $n2($f['MontoRecibido']) ?></td>
+            </tr>
+            <tr>
+                <td>Cambio</td>
+                <td class="r"><?= $n2($f['Cambio']) ?></td>
+            </tr>
+        <?php endif; ?>
         <?php if ($efectivo): ?>
             <tr>
                 <td>Recibido</td>

@@ -87,6 +87,7 @@ $menu = [
             ['route' => 'app_movil', 'label' => 'App móvil'],
             ['route' => 'multicaja', 'label' => 'Multicaja'],
             ['route' => 'configuracion', 'label' => 'Configuración'],
+            ['route' => 'bitacora', 'label' => 'Bitácora'],
         ],
     ],
     ['route' => 'faq', 'icon' => 'fas fa-circle-question', 'label' => 'FAQ '],

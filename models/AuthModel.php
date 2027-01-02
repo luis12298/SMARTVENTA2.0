@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../config/conexion.php';
+require_once __DIR__ . '/BitacoraModel.php';
 
 class AuthModel
 {
@@ -53,8 +54,10 @@ class AuthModel
             $_SESSION['nombre']    = $user['Nombre'] ?: $user['Usuario'];
             $_SESSION['IdRol']     = (int) $user['IdRol'];
             $_SESSION['rol']       = $user['Rol'];   // 'Administrador', 'Cajero', ...
+            BitacoraModel::registrar('Sesión', 'Ingreso', 'Inició sesión', (int) $user['IdUsuario'], $user['Usuario'], $user['IdUsuario']);
             return ['ok' => true];
         }
+        BitacoraModel::registrar('Sesión', 'Ingreso fallido', 'Intento fallido de ingreso con el usuario "' . substr((string) $usuario, 0, 50) . '"', null, (string) $usuario);
         usleep(400000); // frena los intentos automáticos
         return ['ok' => false, 'msg' => 'Usuario o contraseña incorrectos.'];
     }
