@@ -870,9 +870,17 @@ class ReporteModel
             self::col('Total', 'Total', 'dinero', true),
         ], self::consulta(
             $pdo,
-            "SELECT CASE WHEN v.TipoVenta = 'Credito' THEN 'Crédito' ELSE mp.Nombre END AS Metodo, COUNT(*) AS Facturas, SUM(fa.Total) AS Total
-               FROM Factura fa JOIN Venta v ON v.IdFactura = fa.IdFactura JOIN MetodoPago mp ON mp.IdMetodoPago = v.IdMetodoPago
-              WHERE fa.Estado = 'Emitida' AND " . self::rango('fa.Fecha', $f, $p) . ' GROUP BY Metodo ORDER BY Total DESC',
+            "SELECT Metodo, COUNT(*) AS Facturas, SUM(Total) AS Total FROM (
+                SELECT CASE WHEN v.TipoVenta = 'Credito' THEN 'Crédito' ELSE mp.Nombre END AS Metodo, fa.Total AS Total
+                  FROM Factura fa JOIN Venta v ON v.IdFactura = fa.IdFactura JOIN MetodoPago mp ON mp.IdMetodoPago = v.IdMetodoPago
+                 WHERE fa.Estado = 'Emitida' AND mp.Nombre <> 'Mixto' AND " . self::rango('fa.Fecha', $f, $p) . "
+                UNION ALL
+                SELECT mx.Nombre, vp.Monto
+                  FROM Factura fa JOIN Venta v ON v.IdFactura = fa.IdFactura
+                  JOIN VentaPago vp ON vp.IdVenta = v.IdVenta JOIN MetodoPago mx ON mx.IdMetodoPago = vp.IdMetodoPago
+                 WHERE fa.Estado = 'Emitida' AND " . self::rango('fa.Fecha', $f, $p) . "
+               ) t GROUP BY Metodo ORDER BY Total DESC",
+
             $p
         ));
 

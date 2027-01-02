@@ -27,7 +27,7 @@ class CreditoModel
     public static function metodosPago(): array
     {
         return self::pdo()->query(
-            'SELECT IdMetodoPago, Nombre FROM MetodoPago WHERE Estado = 1 ORDER BY IdMetodoPago'
+            "SELECT IdMetodoPago, Nombre FROM MetodoPago WHERE Estado = 1 AND Nombre <> 'Mixto' ORDER BY IdMetodoPago"
         )->fetchAll();
     }
 

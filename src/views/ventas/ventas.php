@@ -666,7 +666,7 @@
             <button type="button" class="seg-btn" data-mode="tarjeta" onclick="setPayMode('tarjeta')">Tarjeta</button>
             <button type="button" class="seg-btn" data-mode="transferencia" onclick="setPayMode('transferencia')">Transferencia</button>
             <button type="button" class="seg-btn" id="btnCredito" data-mode="credito" onclick="setPayMode('credito')">Crédito</button>
-            <button type="button" class="seg-btn" disabled title="Aún no disponible">Mixto</button>
+            <button type="button" class="seg-btn" data-mode="mixto" onclick="setPayMode('mixto')">Mixto</button>
         </div>
 
         <div id="payPanel-efectivo">
@@ -689,6 +689,12 @@
 
         <div id="payPanel-transferencia" class="hide">
             <div class="alert-box alert-light mb-0">Se cobrará el total por transferencia.</div>
+        </div>
+
+        <div id="payPanel-mixto" class="hide">
+            <div class="alert-box alert-light mb-2">Pague con varias formas (ej. efectivo + tarjeta). El cambio sale solo del efectivo.</div>
+            <div id="mixLines"></div>
+            <button type="button" class="btn-flat btn-sm btn-outline" onclick="mixAgregar()">+ Agregar forma de pago</button>
         </div>
 
         <div id="payPanel-credito" class="hide">
@@ -716,7 +722,7 @@
             <button type="button" class="btn-flat btn-outline waves-effect modal-close">Cancelar (Esc)</button>
             <button type="button" class="btn green darken-1 waves-effect waves-light" id="payConfirmBtn" onclick="confirmPay()">Cobrar (Enter)</button>
         </div>
-        <div class="key-help">F1 Efectivo &middot; F2 Tarjeta &middot; F3 Transferencia &middot; F4 Crédito &middot; Mixto: próximamente</div>
+        <div class="key-help">F1 Efectivo &middot; F2 Tarjeta &middot; F3 Transferencia &middot; F4 Crédito &middot; F6 Mixto</div>
     </div>
 </div>
 
@@ -1373,7 +1379,8 @@
             efectivo: 'Efectivo',
             tarjeta: 'Tarjeta',
             transferencia: 'Transferencia',
-            credito: 'Crédito'
+            credito: 'Crédito',
+            mixto: 'Mixto'
         };
         let payMode = 'efectivo';
         let payTotal = 0;
@@ -1391,8 +1398,97 @@
             document.getElementById('creditDue').value = '';
             cashInput.value = '';
             document.getElementById('chkImprimir').checked = false;
+            mixReset();
             setPayMode('efectivo');
             payModal.open();
+        }
+
+        /* ---------------- Pago mixto (varias formas de pago en una venta) ---------------- */
+        const MIX_MODOS = {
+            efectivo: 'Efectivo',
+            tarjeta: 'Tarjeta',
+            transferencia: 'Transferencia'
+        };
+        let mixLineas = [];
+
+        function mixReset() {
+            mixLineas = [{
+                modo: 'efectivo',
+                monto: ''
+            }, {
+                modo: 'tarjeta',
+                monto: ''
+            }];
+            mixRender();
+        }
+
+        function mixRender() {
+            const cont = document.getElementById('mixLines');
+            if (!cont) return;
+            cont.innerHTML = mixLineas.map((l, i) => `
+                <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
+                    <select class="browser-default" style="flex:1;height:2.4rem;" onchange="mixModo(${i}, this.value)">
+                        ${Object.keys(MIX_MODOS).map(k => `<option value="${k}" ${k === l.modo ? 'selected' : ''}>${MIX_MODOS[k]}</option>`).join('')}
+                    </select>
+                    <input type="number" min="0" step="0.01" placeholder="0.00" value="${l.monto === '' ? '' : l.monto}"
+                        oninput="mixMonto(${i}, this.value)" style="width:110px;margin:0;">
+                    <button type="button" class="btn-flat btn-sm" title="Poner lo que falta" onclick="mixResto(${i})">Resto</button>
+                    ${mixLineas.length > 2 ? `<button type="button" class="btn-flat btn-sm" title="Quitar" onclick="mixQuitar(${i})">&times;</button>` : ''}
+                </div>`).join('');
+        }
+
+        function mixModo(i, v) {
+            mixLineas[i].modo = v;
+            updatePay();
+        }
+
+        function mixMonto(i, v) {
+            mixLineas[i].monto = v;
+            updatePay();
+        }
+
+        function mixAgregar() {
+            if (mixLineas.length >= 6) {
+                showToast('Máximo 6 formas de pago');
+                return;
+            }
+            mixLineas.push({
+                modo: 'transferencia',
+                monto: ''
+            });
+            mixRender();
+            updatePay();
+        }
+
+        function mixQuitar(i) {
+            mixLineas.splice(i, 1);
+            mixRender();
+            updatePay();
+        }
+
+        function mixResto(i) {
+            const otros = mixLineas.reduce((s, l, k) => k === i ? s : s + (parseFloat(l.monto) || 0), 0);
+            const falta = Math.round((payTotal - otros) * 100) / 100;
+            mixLineas[i].monto = falta > 0 ? String(falta) : '';
+            mixRender();
+            updatePay();
+        }
+
+        // Lo que el cliente entrega en cada forma de pago (el cambio solo puede salir del efectivo)
+        function mixResumen() {
+            const r2 = x => Math.round(x * 100) / 100;
+            const partes = mixLineas.map(l => ({
+                modo: l.modo,
+                monto: r2(parseFloat(l.monto) || 0)
+            })).filter(p => p.monto > 0);
+            const efec = r2(partes.filter(p => p.modo === 'efectivo').reduce((s, p) => s + p.monto, 0));
+            const otros = r2(partes.filter(p => p.modo !== 'efectivo').reduce((s, p) => s + p.monto, 0));
+            return {
+                partes,
+                efec,
+                otros,
+                pagado: r2(efec + otros)
+            };
         }
 
         function setPayMode(mode) {
@@ -1424,6 +1520,27 @@
         function computePay() {
             const num = el => parseFloat(el.value) || 0;
             const total = payTotal;
+            if (payMode === 'mixto') {
+                const m = mixResumen();
+                const total = Math.round(payTotal * 100) / 100;
+                const diff = Math.round((m.pagado - total) * 100) / 100;
+                if (m.otros > total + 0.001) {
+                    return {
+                        valid: false,
+                        change: 0,
+                        show: true,
+                        label: 'Tarjeta/transf. excede',
+                        value: Math.round((m.otros - total) * 100) / 100
+                    };
+                }
+                return {
+                    valid: m.partes.length >= 2 && diff >= 0,
+                    change: Math.max(0, diff),
+                    show: true,
+                    label: diff >= 0 ? 'Cambio' : 'Falta',
+                    value: Math.abs(diff)
+                };
+            }
             if (payMode === 'efectivo') {
                 const rec = cashInput.value === '' ? total : num(cashInput);
                 const diff = Math.round((rec - total) * 100) / 100;
@@ -1483,7 +1600,8 @@
             const t = activeTicket();
             const total = ticketTotal(t);
             const imprimir = document.getElementById('chkImprimir').checked;
-            const recibido = payMode === 'efectivo' ? (cashInput.value === '' ? total : parseFloat(cashInput.value) || 0) : 0;
+            const mix = payMode === 'mixto' ? mixResumen() : null;
+            const recibido = payMode === 'efectivo' ? (cashInput.value === '' ? total : parseFloat(cashInput.value) || 0) : (mix ? mix.pagado : 0);
 
             // Solo se envía QUÉ se vende y CUÁNTO: precios, ISV y totales los calcula la base
             const payload = {
@@ -1497,6 +1615,10 @@
                 descValor: t.descuento ? t.descuento.valor : '',
                 fechaVencimiento: credito ? document.getElementById('creditDue').value : '',
                 montoRecibido: recibido,
+                pagos: mix ? JSON.stringify(mix.partes.map(p => ({
+                    idMetodoPago: METODOS[p.modo],
+                    monto: p.monto
+                }))) : '',
                 items: JSON.stringify(t.items.map(i => ({
                     idProducto: i.idProducto,
                     idPresentacion: i.idPresentacion,
@@ -1540,7 +1662,7 @@
                     const cambio = parseFloat(v.Cambio) || 0;
                     // Pagó con: lo recibido en efectivo; tarjeta/transferencia = el total; crédito = 0
                     ultimoPago = {
-                        pagoCon: credito ? 0 : (payMode === 'efectivo' ? recibido : (parseFloat(v.Total) || 0)),
+                        pagoCon: credito ? 0 : ((payMode === 'efectivo' || payMode === 'mixto') ? recibido : (parseFloat(v.Total) || 0)),
                         cambio: credito ? 0 : cambio
                     };
                     try {
@@ -1578,6 +1700,7 @@
                 else showToast('Seleccione un cliente registrado para vender a crédito');
             } else if (e.key === 'F6') {
                 e.preventDefault();
+                setPayMode('mixto');
             } else if (e.key === 'Enter') {
                 e.preventDefault();
                 confirmPay();
@@ -2110,6 +2233,11 @@
         }
 
         Object.assign(window, {
+            mixModo,
+            mixMonto,
+            mixAgregar,
+            mixQuitar,
+            mixResto,
             addByBarcode,
             clearCliente,
             openSearch,
