@@ -1,408 +1,268 @@
-<!-- reportes-caja.php -->
+<?php
 
-<div class="container-fluid py-4">
+/**
+ * Reporte de cierre de caja (tamaño carta).
+ *   /reports/cierre.php?id=12            → vista previa con botón Imprimir
+ *   /reports/cierre.php?id=12&auto=1     → imprime de inmediato (lo usa el módulo Cerrar caja)
+ * El cajero solo ve sus propias cajas; Administrador y Jefe pueden ver las de todos.
+ */
+session_start();
+require_once __DIR__ . '/../models/CajaModel.php';
+require_once __DIR__ . '/../models/ConfiguracionModel.php';
 
-    <!-- Header -->
-    <div class="d-flex align-items-center justify-content-between mb-4">
-        <div>
-            <h4 class="mb-0 fw-bold">Cierre de Caja</h4>
-            <p class="text-muted small mb-0">Resumen de tu sesión activa</p>
-        </div>
-        <span class="badge bg-success fs-6 px-3 py-2" id="labelCaja">
-            <i class="fas fa-cash-register me-1"></i> Caja #—
-        </span>
-    </div>
+header('Content-Type: text/html; charset=utf-8');
 
-    <!-- Stats -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3">
-            <div class="card border-0 bg-light h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Total ventas</p>
-                    <h3 class="fw-bold mb-0" id="statVentas">—</h3>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 bg-light h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Total vendido</p>
-                    <h3 class="fw-bold mb-0 text-success" id="statTotal">—</h3>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 bg-light h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Efectivo</p>
-                    <h3 class="fw-bold mb-0 text-primary" id="statEfectivo">—</h3>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 bg-light h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Tarjeta</p>
-                    <h3 class="fw-bold mb-0 text-warning" id="statTarjeta">—</h3>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 bg-light h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Transferencias</p>
-                    <h3 class="fw-bold mb-0 text-warning" id="statTransferencias">—</h3>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 bg-light h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Compras</p>
-                    <h3 class="fw-bold mb-0 text-warning" id="statCompras">—</h3>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 bg-light h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Entradas</p>
-                    <h3 class="fw-bold mb-0 text-success" id="statEntradas">—</h3>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 bg-light h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Salidas</p>
-                    <h3 class="fw-bold mb-0 text-danger" id="statSalidas">—</h3>
-                </div>
-            </div>
-        </div>
-    </div>
+$idUsuario = (int) ($_SESSION['IdUsuario'] ?? 0);
+if ($idUsuario <= 0) {
+    http_response_code(401);
+    exit('Sesión no iniciada.');
+}
 
-    <div class="row g-4">
+$e     = fn($s) => htmlspecialchars((string) ($s ?? ''), ENT_QUOTES, 'UTF-8');
+$money = fn($x) => 'L ' . number_format((float) $x, 2, '.', ',');
+$fh    = function ($s) {
+    return preg_match('/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/', (string) $s, $m)
+        ? "$m[3]/$m[2]/$m[1] $m[4]:$m[5]" : (string) $s;
+};
 
-        <!-- Columna izquierda -->
-        <div class="col-md-7 d-flex flex-column gap-4">
-
-            <!-- Métodos de pago -->
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white border-0 pt-3 pb-0">
-                    <p class="fw-semibold mb-0 text-uppercase small text-muted">Métodos de pago</p>
-                </div>
-                <div class="card-body" id="metodosResumen">
-                    <p class="text-muted small">Cargando...</p>
-                </div>
-            </div>
-
-            <!-- Top productos -->
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white border-0 pt-3 pb-0">
-                    <p class="fw-semibold mb-0 text-uppercase small text-muted">Top productos y platillos vendidos</p>
-                </div>
-                <div class="card-body" id="topProductos">
-                    <p class="text-muted small">Cargando...</p>
-                </div>
-            </div>
-
-        </div>
-
-        <!-- Columna derecha: conteo físico -->
-        <div class="col-md-5">
-            <div class="card border-0 shadow-sm sticky-top" style="top: 80px;">
-                <div class="card-header bg-white border-0 pt-3 pb-0">
-                    <p class="fw-semibold mb-0 text-uppercase small text-muted">Conteo físico de caja</p>
-                </div>
-                <div class="card-body d-flex flex-column gap-3">
-
-                    <div>
-                        <label class="form-label small text-muted">Monto contado en caja</label>
-                        <div class="input-group">
-                            <span class="input-group-text">L</span>
-                            <input type="number" step="0.01" min="0"
-                                class="form-control form-control-lg fw-bold"
-                                id="montoCierre" placeholder="0.00">
-                        </div>
-                    </div>
-
-                    <div class="rounded p-3 bg-light">
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted small">Efectivo apertura</span>
-                            <span class="fw-semibold" id="efectivoApertura">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted small">Efectivo esperado</span>
-                            <span class="fw-semibold" id="efectivoEsperado">—</span>
-                        </div>
-                        <div class="d-flex justify-content-between">
-                            <span class="text-muted small">Diferencia</span>
-                            <span class="fw-bold" id="diferenciaCierre">—</span>
-                        </div>
-                    </div>
-
-                    <div id="alertCerrarCaja" class="alert alert-danger d-none py-2 small"></div>
-
-                    <button class="btn btn-danger w-100 py-3 fw-semibold" id="btnCierre">
-                        <i class="fas fa-lock me-2"></i> Confirmar Cierre de Caja
-                    </button>
-
-                    <button class="btn btn-outline-secondary w-100" id="btnCancelar">
-                        Cancelar
-                    </button>
-
-                </div>
-            </div>
-        </div>
-
-    </div>
-</div>
-<script>
-    window.__moduleInit = function() {
-        function getIdCaja() {
-            let idCaja = null;
-            $.ajax({
-                url: '../../controllers/CajaController.php?action=estado',
-                method: 'GET',
-                dataType: 'json',
-                async: false, // ← espera la respuesta antes de continuar
-                success: function(response) {
-                    if (response.success) idCaja = response.data.IdCaja;
-                }
-            });
-            return idCaja;
+$id = (int) ($_GET['id'] ?? 0);
+$r  = null;
+try {
+    if ($id > 0) {
+        $r = CajaModel::reporte($id, $idUsuario); // solo si la caja es del usuario
+        if (!$r && in_array($_SESSION['rol'] ?? '', ['Administrador', 'Jefe'], true)) {
+            $caja = CajaModel::resumen($id);
+            if ($caja) {
+                $cfg = ConfiguracionModel::obtener();
+                $r = [
+                    'caja'     => $caja,
+                    'desglose' => CajaModel::desglose($id),
+                    'negocio'  => ['Nombre' => $cfg['Nombre'] ?? '', 'RTN' => $cfg['RTN'] ?? ''],
+                ];
+            }
         }
-        const cajaId = getIdCaja();
-        document.getElementById('labelCaja').textContent = `Caja #${cajaId}`;
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'contarVentasPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('statVentas').textContent = response.total;
-        });
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'totalVendidoPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('statTotal').textContent = `L ${response.totalVendido.toFixed(2)}`;
-        });
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'totalEfectivoPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('statEfectivo').textContent = `L ${response.totalEfectivo.toFixed(2)}`;
-        });
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'totalTarjetaPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('statTarjeta').textContent = `L ${response.totalTarjeta.toFixed(2)}`;
-        });
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'totalTransferenciaPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('statTransferencias').textContent = `L ${response.totalTransferencia.toFixed(2)}`;
-        });
-        // productos más vendidos
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'productosMasVendidosPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            const contenedor = document.getElementById('topProductos');
-            contenedor.innerHTML = '';
-            if (response.productos.length === 0) {
-                contenedor.innerHTML = '<p class="text-muted small">No se vendieron productos.</p>';
-                return;
-            }
-            const listGroup = document.createElement('div');
-            listGroup.className = 'list-group';
-            response.productos.forEach((item, index) => {
-                const producto = document.createElement('div');
-                producto.className = 'list-group-item d-flex justify-content-between align-items-center';
-                producto.innerHTML = `
-                    <div>
-                        <strong>${index + 1}. ${item.Producto}</strong>
-                    </div>
-                    <span class="badge bg-primary rounded-pill">${item.totalVendido}</span>
-                `;
-                listGroup.appendChild(producto);
-            });
-            contenedor.appendChild(listGroup);
-        });
-        // metodos de pagos
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'metodosPagoPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            // console.log(response);
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            const contenedor = document.getElementById('metodosResumen');
-            contenedor.innerHTML = '';
-            if (response.metodosPago.length === 0) {
-                contenedor.innerHTML = '<p class="text-muted small">No se registraron métodos de pago.</p>';
-                return;
-            }
-            const listGroup = document.createElement('div');
-            listGroup.className = 'list-group';
-            response.metodosPago.forEach(item => {
-                const metodo = document.createElement('div');
-                metodo.className = 'list-group-item d-flex justify-content-between align-items-center';
-                metodo.innerHTML = `
-                    <div>
-                        <strong>${item.MetodoPago}</strong>
-                    </div>
-                    <span class="badge bg-secondary rounded-pill">L ${parseFloat(item.totalPorMetodo).toFixed(2)}</span>
-                `;
-                listGroup.appendChild(metodo);
-            });
-            contenedor.appendChild(listGroup);
-        });
-        // efectivo esperado
+    }
+} catch (Throwable $ex) {
+    error_log('[reports/cierre] ' . $ex->getMessage());
+}
+if (!$r) {
+    http_response_code(404);
+    exit('Reporte de caja no encontrado.');
+}
 
-        function efectivoEsperado() {
-            const montoApertura = parseFloat(document.getElementById('efectivoApertura').textContent.replace('L ', '')) || 0;
-            const efectivo = parseFloat(document.getElementById('statEfectivo').textContent.replace('L ', '')) || 0;
-            const entradas = parseFloat(document.getElementById('statEntradas').textContent.replace('L ', '')) || 0;
-            const salidas = parseFloat(document.getElementById('statSalidas').textContent.replace('L ', '')) || 0;
-            const compras = parseFloat(document.getElementById('statCompras').textContent.replace('L ', '')) || 0;
-            return montoApertura + efectivo + entradas - (salidas + compras);
+$c = $r['caja'];
+$n = $r['negocio'] ?? [];
+
+// Suma del desglose por forma de pago: efectivo / otros métodos
+$porMetodo = function (array $desglose, string $origen): array {
+    $ef = 0.0;
+    $otros = [];
+    foreach ($desglose as $d) {
+        if ($d['Origen'] !== $origen) {
+            continue;
         }
-        document.getElementById('montoCierre').addEventListener('input', function() {
-            const contado = parseFloat(this.value) || 0;
-            const esperado = efectivoEsperado();
-            document.getElementById('efectivoEsperado').textContent = `L ${esperado.toFixed(2)}`;
-            const diferencia = contado - esperado;
-            const diferenciaElem = document.getElementById('diferenciaCierre');
-            diferenciaElem.textContent = `L ${diferencia.toFixed(2)}`;
-            if (diferencia < 0) {
-                diferenciaElem.classList.remove('text-success');
-                diferenciaElem.classList.add('text-danger');
-            } else if (diferencia > 0) {
-                diferenciaElem.classList.remove('text-danger');
-                diferenciaElem.classList.add('text-success');
-            } else {
-                diferenciaElem.classList.remove('text-danger', 'text-success');
-            }
-        });
-        // total compras por caja
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'totalComprasPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            // console.log(response);
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('statCompras').textContent = `L ${parseFloat(response.totalCompras).toFixed(2)}`;
-        });
-        // total gastos por caja
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'totalGastosPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            // console.log(response);
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('statSalidas').textContent = `L ${parseFloat(response.totalGastos).toFixed(2)}`;
-        });
-        // total ingresos por caja
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'totalIngresosPorCaja',
-            idCaja: cajaId
-        }, function(response) {
-            // console.log(response);
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('statEntradas').textContent = `L ${parseFloat(response.totalIngresos).toFixed(2)}`;
-        });
-        // monto apertura 
-        $.get('/controllers/ReportesCajaController.php', {
-            action: 'montoApertura',
-            idCaja: cajaId
-        }, function(response) {
-            // console.log(response);
-            if (response.error) {
-                console.error('Error al obtener datos de caja:', response.error);
-                return;
-            }
-            document.getElementById('efectivoApertura').textContent = `L ${parseFloat(response.montoApertura).toFixed(2)}`;
-        });
-        $("#btnCierre").click(function() {
+        if ($d['Metodo'] === 'Efectivo') {
+            $ef += (float) $d['Total'];
+        } else {
+            $otros[] = ['metodo' => $d['Metodo'], 'total' => (float) $d['Total']];
+        }
+    }
+    return ['ef' => $ef, 'otros' => $otros];
+};
+$v  = $porMetodo($r['desglose'], 'Venta');
+$a  = $porMetodo($r['desglose'], 'Abono');
+$dv = $porMetodo($r['desglose'], 'Devolucion');
+$pp = $porMetodo($r['desglose'], 'PagoProveedor');
 
-            const monto = document.getElementById("montoCierre").value;
-            console.log("monto:", monto);
+// [texto, monto, signo]
+$L = [
+    ['Apertura de caja', (float) $c['Apertura'], 1],
+    ['Ventas en efectivo', $v['ef'], 1],
+    ['Abonos de crédito en efectivo', $a['ef'], 1],
+    ['Ingresos manuales', (float) $c['Ingresos'], 1],
+    ['Compras pagadas de caja', (float) $c['Compras'], -1],
+    ['Gastos', (float) $c['Gastos'], -1],
+    ['Devoluciones en efectivo', (float) ($c['Devoluciones'] ?? 0), -1],
+    ['Pagos a proveedores en efectivo', (float) ($c['PagosProveedor'] ?? 0), -1],
+];
+$info = [];
+foreach ([['Ventas con ', $v], ['Abonos con ', $a], ['Devoluciones con ', $dv], ['Pagos a proveedores con ', $pp]] as [$txt, $g]) {
+    foreach ($g['otros'] as $o) {
+        $info[] = [$txt . strtr(strtolower($o['metodo']), ['Á' => 'á', 'É' => 'é', 'Í' => 'í', 'Ó' => 'ó', 'Ú' => 'ú', 'Ñ' => 'ñ', 'Ü' => 'ü']), $o['total']];
+    }
+}
 
-            if (!monto) {
-                alert("Ingrese su monto de cierre");
-                return;
-            }
+$esperado = (float) $c['Efectivo'];
+$contado  = (float) $c['Cierre'];
+$dif      = round($contado - $esperado, 2);
+$cerrada  = $c['Estado'] === 'Cerrada';
+$auto     = ($_GET['auto'] ?? '') === '1';
+?>
+<!doctype html>
+<html lang="es">
 
-            cerrarCaja(cajaId, monto);
-        });
-
-
-        function cerrarCaja(idCaja, monto) {
-            if (!idCaja) return alert('No se pudo obtener el ID de la caja');
-
-            $.ajax({
-                url: '../../controllers/CajaController.php',
-                method: 'POST',
-                data: {
-                    action: 'cerrar',
-                    idCaja,
-                    monto
-                },
-                dataType: 'json',
-                success: function(response) {
-                    alert(response.success ? 'Caja cerrada correctamente' : response.error || 'No se pudo cerrar la caja');
-                    window.location.href = '../../logout.php';
-
-                    imprimirTicket(idCaja);
-                    // logout.php
-                },
-                error: function() {
-                    alert('Error del servidor');
-                }
-            });
+<head>
+    <meta charset="utf-8">
+    <title>Cierre de caja #<?= (int) $c['IdCaja'] ?></title>
+    <style>
+        @page {
+            size: letter;
+            margin: 15mm
         }
 
-        function imprimirTicket(idcaja) {
-            window.open(`/reports/cierre.php?id=${idcaja}`, '_blank');
+        body {
+            font: 13px/1.45 Arial, sans-serif;
+            color: #000;
+            max-width: 520px;
+            margin: 0 auto
         }
 
+        .rep-enc {
+            text-align: center;
+            font-size: 15px;
+            margin-bottom: 8px
+        }
 
-    };
-</script>
+        h2 {
+            text-align: center;
+            font-size: 16px;
+            margin: 0 0 10px
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 8px 0
+        }
+
+        td {
+            padding: 4px 6px;
+            border-bottom: 1px solid #ccc
+        }
+
+        .r {
+            text-align: right
+        }
+
+        .tot td {
+            font-weight: bold;
+            border-top: 1px solid #000
+        }
+
+        .rep-sub {
+            margin-top: 12px;
+            font-weight: bold
+        }
+
+        .rep-firmas {
+            margin-top: 60px
+        }
+
+        .rep-firmas td {
+            border: 0;
+            border-top: 1px solid #000;
+            text-align: center;
+            width: 50%
+        }
+
+        .rep-firmas td+td {
+            border-left: 30px solid #fff
+        }
+
+        .barra {
+            text-align: center;
+            margin: 10px 0
+        }
+
+        .barra button {
+            padding: 8px 18px;
+            font-size: 14px;
+            cursor: pointer
+        }
+
+        @media print {
+            .barra {
+                display: none
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <?php if (!$auto): ?>
+        <div class="barra"><button type="button" onclick="window.print()">Imprimir</button></div>
+    <?php endif; ?>
+
+    <h2>CIERRE DE CAJA</h2>
+    <div class="rep-enc"><strong><?= $e($n['Nombre'] ?? '') ?></strong><?= !empty($n['RTN']) ? ' · RTN ' . $e($n['RTN']) : '' ?></div>
+
+    <table>
+        <tr>
+            <td>Caja</td>
+            <td>#<?= (int) $c['IdCaja'] ?> · <?= $e($c['Estado']) ?></td>
+        </tr>
+        <tr>
+            <td>Cajero</td>
+            <td><?= $e($c['Cajero']) ?> · Turno <?= $e($c['Turno']) ?></td>
+        </tr>
+        <tr>
+            <td>Apertura</td>
+            <td><?= $e($fh($c['FechaApertura'])) ?></td>
+        </tr>
+        <tr>
+            <td>Cierre</td>
+            <td><?= $cerrada ? $e($fh($c['FechaCierre'])) : '—' ?></td>
+        </tr>
+    </table>
+
+    <table>
+        <?php foreach ($L as $x): ?>
+            <tr>
+                <td><?= $x[2] < 0 ? '−' : '+' ?> <?= $e($x[0]) ?></td>
+                <td class="r"><?= $money($x[1]) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        <tr class="tot">
+            <td>= Efectivo esperado</td>
+            <td class="r"><?= $money($esperado) ?></td>
+        </tr>
+        <tr class="tot">
+            <td>Efectivo contado</td>
+            <td class="r"><?= $cerrada ? $money($contado) : '—' ?></td>
+        </tr>
+        <tr class="tot">
+            <td>Diferencia</td>
+            <td class="r"><?= $cerrada ? ($dif == 0 ? 'Cuadra' : ($dif < 0 ? 'Faltan ' : 'Sobran ') . $money(abs($dif))) : '—' ?></td>
+        </tr>
+    </table>
+
+    <?php if ($info): ?>
+        <div class="rep-sub">Cobrado que no es efectivo (no se cuenta en la gaveta)</div>
+        <table>
+            <?php foreach ($info as $x): ?>
+                <tr>
+                    <td><?= $e($x[0]) ?></td>
+                    <td class="r"><?= $money($x[1]) ?></td>
+                </tr>
+            <?php endforeach; ?>
+        </table>
+    <?php endif; ?>
+
+    <table class="rep-firmas">
+        <tr>
+            <td>Cajero</td>
+            <td>Supervisor</td>
+        </tr>
+    </table>
+
+    <?php if ($auto): ?>
+        <script>
+            window.onload = function() {
+                window.focus();
+                window.print();
+            };
+        </script>
+    <?php endif; ?>
+</body>
+
+</html>

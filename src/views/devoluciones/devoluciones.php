@@ -631,46 +631,16 @@
         }
 
         // ---------- impresión (ticket 80 mm) ----------
+        // El ticket se arma en /reports/nota_credito.php; aquí solo se abre en un marco oculto que imprime.
         function imprimir() {
             if (!actual) return;
-            const n = actual.negocio || {},
-                c = actual.nota;
-            const lineas = actual.detalle.map(d => `
-                <tr><td colspan="3">${esc(d.Producto)}${d.Presentacion ? ' (' + esc(d.Presentacion) + ')' : ''}</td></tr>
-                <tr><td>${qtyTxt(d.Cantidad)} x ${num2(d.PrecioUnitario)}</td><td class="r">ISV ${num2(d.Impuesto)}</td><td class="r">${num2(d.Subtotal)}</td></tr>`).join('');
-            const html = `<!doctype html><html><head><meta charset="utf-8"><title>Nota de crédito ${esc(c.NoNotaCredito)}</title>
-<style>
- @page{size:80mm auto;margin:4mm}
- body{font:12px/1.35 monospace;width:72mm;margin:0 auto;color:#000}
- h1{font-size:14px;text-align:center;margin:0}
- .c{text-align:center}.r{text-align:right}
- table{width:100%;border-collapse:collapse}
- hr{border:0;border-top:1px dashed #000;margin:5px 0}
- .anulada{border:2px solid #000;text-align:center;font-weight:bold;font-size:16px;margin:6px 0;padding:2px}
-</style></head><body>
- <h1>${esc(n.Nombre || '')}</h1>
- <div class="c">${n.RTN ? 'RTN: ' + esc(n.RTN) + '<br>' : ''}${esc(n.Direccion || '')}${n.Telefono ? '<br>Tel: ' + esc(n.Telefono) : ''}</div>
- <hr>
- <div class="c"><b>NOTA DE CRÉDITO</b></div>
- <div>No.: <b>${esc(c.NoNotaCredito)}</b><br>Fecha: ${fechaHora(c.Fecha)}<br>Factura: ${esc(c.NoFactura)}<br>Cliente: ${esc(c.ClienteNombre || 'Consumidor final')}${c.ClienteIdentificacion ? '<br>ID: ' + esc(c.ClienteIdentificacion) : ''}<br>Cajero: ${esc(c.Cajero)}<br>Motivo: ${esc(c.Motivo)}</div>
- ${c.Estado === 'Anulada' ? '<div class="anulada">*** ANULADA ***</div>' : ''}
- <hr><table>${lineas}</table><hr>
- <table>
-  <tr><td>Subtotal</td><td class="r">${num2(c.Subtotal)}</td></tr>
-  <tr><td>ISV</td><td class="r">${num2(c.Impuesto)}</td></tr>
-  <tr><td><b>TOTAL</b></td><td class="r"><b>${num2(c.Total)}</b></td></tr>
-  ${Number(c.AplicadoCredito) > 0 ? `<tr><td>Rebaja de crédito</td><td class="r">${num2(c.AplicadoCredito)}</td></tr>` : ''}
-  ${Number(c.Reembolso) > 0 ? `<tr><td>Devuelto (${esc(c.MetodoPago || '')})</td><td class="r">${num2(c.Reembolso)}</td></tr>` : ''}
- </table><hr>
- <div class="c">Firma del cliente:<br><br>______________________</div>
-</body></html>`;
-            const w = window.open('', '_blank', 'width=380,height=640');
-            if (!w) return toast('El navegador bloqueó la ventana de impresión. Permita las ventanas emergentes.');
-            w.document.open();
-            w.document.write(html);
-            w.document.close();
-            w.focus();
-            setTimeout(() => w.print(), 300);
+            let fr = document.getElementById('ncPrintFrame');
+            if (fr) fr.remove();
+            fr = document.createElement('iframe');
+            fr.id = 'ncPrintFrame';
+            fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            fr.src = '../../reports/nota_credito.php?auto=1&id=' + encodeURIComponent(actual.nota.IdNotaCredito);
+            document.body.appendChild(fr);
         }
 
         // ---------- eventos ----------

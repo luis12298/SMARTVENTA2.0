@@ -57,6 +57,10 @@ function resolveRoute(string $uri, array &$params): string
         'app_movil'     => $base . '/app_movil/app_movil.php',
         'multicaja'     => $base . '/multicaja/multicaja.php',
         'promocion'    => $base . '/promocion/promocion.php',
+        'servicios'    => $base . '/servicios/servicios.php',
+        'faq'    => $base . '/faq/faq.php',
+        'bitacora'    => $base . '/bitacora/bitacora.php',
+
     ];
 
     if (isset($static[$uri])) {

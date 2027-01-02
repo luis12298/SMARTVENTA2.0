@@ -48,6 +48,9 @@ class Conexion
                 self::$conexion->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
                 // Zona horaria de Honduras para MySQL: NOW() y CURDATE() de los procedimientos
                 self::$conexion->exec("SET time_zone = '-06:00'");
+                // Bitácora: los triggers leen quién hace el cambio y desde qué equipo
+                $uid = (int) ($_SESSION['IdUsuario'] ?? 0);
+                self::$conexion->exec('SET @app_usuario = ' . ($uid > 0 ? $uid : 'NULL') . ', @app_ip = ' . self::$conexion->quote(substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45)));
             } catch (PDOException $e) {
                 // Caja secundaria (multicaja): permite indicar el servidor al que se debe conectar
                 $enlace = '<br><br><a href="/conectar_servidor.php">Configurar la conexión con el servidor (multicaja)</a>';

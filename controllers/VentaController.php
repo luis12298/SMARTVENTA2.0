@@ -146,6 +146,24 @@ class VentaController
             throw new InvalidArgumentException('El monto recibido no es válido.');
         }
 
+        // Pago mixto: lista [{idMetodoPago, monto}] (la base valida que sumen el total y de dónde sale el cambio)
+        $pagos = [];
+        $pagosRaw = trim((string) ($_POST['pagos'] ?? ''));
+        if ($pagosRaw !== '') {
+            $arr = json_decode($pagosRaw, true);
+            if (!is_array($arr) || count($arr) < 2 || count($arr) > 6) {
+                throw new InvalidArgumentException('El pago mixto requiere entre 2 y 6 formas de pago.');
+            }
+            foreach ($arr as $x) {
+                $m  = (int) ($x['idMetodoPago'] ?? 0);
+                $mo = filter_var($x['monto'] ?? 0, FILTER_VALIDATE_FLOAT);
+                if ($m <= 0 || $mo === false || $mo <= 0 || $mo > 99999999) {
+                    throw new InvalidArgumentException('Una de las formas de pago no es válida.');
+                }
+                $pagos[] = ['idMetodoPago' => $m, 'monto' => round($mo, 2)];
+            }
+        }
+
         // Descuento general (opcional): 'P' = porcentaje, 'M' = monto en L. La base lo valida y lo aplica.
         $descTipo  = strtoupper(trim($_POST['descTipo'] ?? ''));
         $descRaw   = trim((string) ($_POST['descValor'] ?? ''));
@@ -180,6 +198,7 @@ class VentaController
             'idMetodoPago'     => $idMetodoPago,
             'tipoVenta'        => $tipoVenta,
             'montoRecibido'    => round($recibido, 2),
+            'pagos'            => $pagos,
             'fechaVencimiento' => $vence === '' ? null : $vence,
             'descTipo'         => $descTipo === '' ? null : $descTipo,
             'descValor'        => $descTipo === '' ? null : round($descValor, 2),

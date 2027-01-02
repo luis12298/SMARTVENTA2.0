@@ -18,6 +18,8 @@ $menu = [
         'children' => [
             ['route' => 'productos',  'label' => 'Lista de productos'],
             ['route' => 'inventario', 'label' => 'Inventario'],
+            ['route' => 'servicios', 'label' => 'Servicios'],
+
             ['route' => 'importar',   'label' => 'Importar productos'],
             ['route' => 'promocion',  'label' => 'Promociones de paquete'],
         ],
@@ -85,18 +87,57 @@ $menu = [
             ['route' => 'app_movil', 'label' => 'App móvil'],
             ['route' => 'multicaja', 'label' => 'Multicaja'],
             ['route' => 'configuracion', 'label' => 'Configuración'],
+            ['route' => 'bitacora', 'label' => 'Bitácora'],
         ],
     ],
-    ['route' => 'negocio', 'icon' => 'fas fa-building', 'label' => 'Mi negocio'],
+    ['route' => 'faq', 'icon' => 'fas fa-circle-question', 'label' => 'FAQ '],
 
 ];
 
 // ─── Accesos por rol ────────────────────────────────────────────────────────
-$accesos = [
-    'Administrador' => ['inicio', 'dashboard', 'cliente', 'ventas', 'facturas', 'pagos', 'producto', 'promocion', 'compras', 'proveedores', 'cuentas_cobrar', 'caja', 'devoluciones', 'cuentas_pagar', 'reportes', 'cotizacion', 'importar', 'app_movil', 'multicaja', 'configuracion', 'administracion'],
-    'Jefe'          => ['inicio', 'usuario', 'dashboard', 'cliente', 'ventas', 'facturas', 'pagos', 'producto', 'promocion', 'compras', 'proveedores', 'cuentas_cobrar', 'caja', 'devoluciones', 'cuentas_pagar', 'reportes', 'cotizacion', 'importar', 'app_movil'],
-    'Cajero'        => ['inicio', 'ventas', 'facturas', 'cliente', 'caja', 'cotizacion', 'reportes'],
+// Una línea por opción del menú: quién la ve.  A = Administrador, J = Jefe, C = Cajero.
+// Para dar o quitar una opción a un rol, solo se cambian las letras de su línea.
+// (Las opciones dentro de un desplegable —ej. Servicios, Inventario— siguen a su menú padre.)
+$permisos = [
+    // INICIO / PRINCIPAL
+    'inicio'         => 'AJC',
+    'dashboard'      => 'AJ',
+
+    // FACTURACIÓN
+    'ventas'         => 'AJC',   // el Administrador la ve bloqueada: no abre caja
+    'facturas'       => 'AJC',
+    'devoluciones'   => 'AJ',
+    'cotizacion'     => 'AJC',
+
+    // INVENTARIOS (Productos, Categorías, Servicios, Inventario, Importar, Promociones)
+    'producto'       => 'AJ',
+
+    // COMPRAS (Órdenes, Historial, Proveedores, Cuentas por pagar)
+    'compras'        => 'AJ',
+
+    // CLIENTES (Lista, Cuentas por cobrar)
+    'cliente'        => 'AJC',
+
+    // CAJA
+    'caja'           => 'AJC',
+    'reportesCajas'  => 'AJ',
+
+    // REPORTES (Reportes, Gráficas)
+    'reportes'       => 'AJC',
+
+    // ADMINISTRACIÓN
+    'usuario'        => 'J',     // el Administrador entra a Usuarios desde "Administración"
+    'administracion' => 'A',     // Usuarios, App móvil, Multicaja, Configuración
+
+    // AYUDA
+    'faq'            => 'AJC',
 ];
+
+$letraRol = ['Administrador' => 'A', 'Jefe' => 'J', 'Cajero' => 'C'];
+$accesos  = [];
+foreach ($letraRol as $nombreRol => $letra) {
+    $accesos[$nombreRol] = array_keys(array_filter($permisos, fn($roles) => str_contains($roles, $letra)));
+}
 
 $rol        = $_SESSION['rol'] ?? 'Cajero';
 $rolAccesos = $accesos[$rol] ?? [];
@@ -113,8 +154,9 @@ $secciones = [
     'CLIENTES'        => ['cliente', 'cuentas_cobrar'],
     'PROVEEDORES'      => ['proveedores'],
     'CAJA'            => ['caja', 'caja_movimientos'],
-    'REPORTES'        => ['reportes', 'reportesCajas', 'graficas'],
+    'REPORTES'        => ['reportes', 'graficas'],
     'ADMINISTRACION'  => ['administracion', 'usuario'],
+    'FAQ'  => ['faq'],
 ];
 
 $menuOrganizado = [];

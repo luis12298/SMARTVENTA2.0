@@ -41,6 +41,26 @@ class DashboardModel
         $stmt->execute($p);
         $ventas = $stmt->fetch();
 
+        // Ventas pagadas en varias formas: cada parte suma en Efectivo / Tarjeta / Transferencia
+        $stmt = $pdo->prepare(
+            "SELECT mx.Nombre AS Metodo, COALESCE(SUM(vp.Monto), 0) AS Total, COUNT(*) AS N
+             FROM VentaPago vp
+             JOIN Venta v        ON v.IdVenta = vp.IdVenta
+             JOIN Factura fa     ON fa.IdFactura = v.IdFactura AND fa.Estado = 'Emitida'
+             JOIN MetodoPago mx  ON mx.IdMetodoPago = vp.IdMetodoPago
+             WHERE fa.Fecha >= :f1 AND fa.Fecha < :f2 + INTERVAL 1 DAY
+             GROUP BY mx.Nombre"
+        );
+        $stmt->execute($p);
+        foreach ($stmt->fetchAll() as $parte) {
+            if (in_array($parte['Metodo'], ['Efectivo', 'Tarjeta', 'Transferencia'], true)) {
+                $ventas[$parte['Metodo']] = (float) $ventas[$parte['Metodo']] + (float) $parte['Total'];
+                if ($parte['Metodo'] === 'Transferencia') {
+                    $ventas['NTransferencia'] = (int) $ventas['NTransferencia'] + (int) $parte['N'];
+                }
+            }
+        }
+
         // ---- Devoluciones del día (notas de crédito emitidas)
         $stmt = $pdo->prepare(
             "SELECT COUNT(*) AS Notas, COALESCE(SUM(Total), 0) AS Total

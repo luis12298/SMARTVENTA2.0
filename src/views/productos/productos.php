@@ -50,15 +50,38 @@
                                 <!-- browser-default: <select> nativo (Materialize oculta los que no lo llevan) -->
                                 <div class="select-field col s12 m6">
                                     <label for="categoria">Categoría</label>
-                                    <select class="browser-default" id="categoria" required>
-                                        <option value="">Seleccione una categoría</option>
-                                    </select>
+                                    <div style="display:flex;gap:6px;align-items:center;">
+                                        <select class="browser-default" id="categoria" required style="flex:1;">
+                                            <option value="">Seleccione una categoría</option>
+                                        </select>
+                                        <button type="button" class="btn-flat waves-effect" id="btnNuevaCat" title="Nueva categoría" style="padding:0 10px;"><i class="bi bi-plus-lg"></i></button>
+                                    </div>
+                                    <div id="boxNuevaCat" style="display:none;margin-top:6px;">
+                                        <div style="display:flex;gap:6px;align-items:center;">
+                                            <input type="text" id="txtNuevaCat" maxlength="100" placeholder="Nombre de la nueva categoría" autocomplete="off" style="margin:0;flex:1;">
+                                            <button type="button" class="btn btn-small" id="btnGuardarCat">Agregar</button>
+                                            <button type="button" class="btn-flat btn-small" id="btnCancelarCat">&times;</button>
+                                        </div>
+                                        <small id="errNuevaCat" style="color:#c62828;"></small>
+                                    </div>
                                 </div>
                                 <div class="select-field col s12 m6">
                                     <label for="unidad">Unidad base</label>
-                                    <select class="browser-default" id="unidad" required>
-                                        <option value="">Seleccione una unidad</option>
-                                    </select>
+                                    <div style="display:flex;gap:6px;align-items:center;">
+                                        <select class="browser-default" id="unidad" required style="flex:1;">
+                                            <option value="">Seleccione una unidad</option>
+                                        </select>
+                                        <button type="button" class="btn-flat waves-effect" id="btnNuevaUni" title="Nueva unidad" style="padding:0 10px;"><i class="bi bi-plus-lg"></i></button>
+                                    </div>
+                                    <div id="boxNuevaUni" style="display:none;margin-top:6px;">
+                                        <div style="display:flex;gap:6px;align-items:center;">
+                                            <input type="text" id="txtUniPrefijo" maxlength="10" placeholder="Prefijo (CJ)" autocomplete="off" style="margin:0;width:90px;text-transform:uppercase;">
+                                            <input type="text" id="txtUniNombre" maxlength="30" placeholder="Nombre (Caja)" autocomplete="off" style="margin:0;flex:1;">
+                                            <button type="button" class="btn btn-small" id="btnGuardarUni">Agregar</button>
+                                            <button type="button" class="btn-flat btn-small" id="btnCancelarUni">&times;</button>
+                                        </div>
+                                        <small id="errNuevaUni" style="color:#c62828;"></small>
+                                    </div>
                                 </div>
                             </div>
 
@@ -73,14 +96,10 @@
                                 </div>
                                 <div class="col s12 m4 switch-field">
                                     <!-- Antes: form-check form-switch -->
-                                    <div class="switch">
-                                        <label>
-                                            Exento
-                                            <input type="checkbox" id="chkISV" checked>
-                                            <span class="lever"></span>
-                                            Aplica ISV
-                                        </label>
-                                    </div>
+                                    <label style="display:inline-block;margin-top:18px;">
+                                        <input type="checkbox" id="chkExento">
+                                        <span>Exento de ISV</span>
+                                    </label>
                                 </div>
                             </div>
 
@@ -116,7 +135,7 @@
                                 </div>
                             </div>
 
-                            <div class="row mb-0">
+                            <div class="row mb-0" id="imgFilaUnica">
                                 <div class="col s12">
                                     <label class="active">Imagen del producto (opcional)</label>
                                     <div class="d-flex align-items-center" style="gap:14px; margin-top:6px;">
@@ -128,8 +147,18 @@
                                             <input type="file" id="fileImagen" accept="image/jpeg,image/png,image/webp,image/gif" class="d-none">
                                             <button type="button" class="btn-flat btn-sm waves-effect" id="btnImagen"><i class="bi bi-upload"></i> Elegir imagen</button>
                                             <button type="button" class="btn-flat btn-sm waves-effect d-none" id="btnQuitarImg"><i class="bi bi-trash"></i> Quitar</button>
-                                            <div class="helper-text">JPG, PNG, WEBP o GIF. Se reduce automáticamente a 600 px.</div>
+                                            <div class="helper-text">JPG, PNG, WEBP o GIF. Se reduce automáticamente. Después de guardar podrá agregar más imágenes.</div>
                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row mb-0 d-none" id="imgFilaGaleria">
+                                <div class="col s12">
+                                    <label class="active">Imágenes del producto</label>
+                                    <div style="margin-top:6px;">
+                                        <button type="button" class="btn-flat btn-sm waves-effect" id="btnGaleriaForm"><i class="bi bi-images"></i> Administrar imágenes</button>
+                                        <div class="helper-text">Puede tener varias imágenes por producto (para compartirlas con el cliente).</div>
                                     </div>
                                 </div>
                             </div>
@@ -309,6 +338,8 @@
     }
 </style>
 
+<?php include __DIR__ . '/galeria.php'; ?>
+
 <script>
     window.__moduleInit = function() {
         const API = '../../controllers/ProductoController.php';
@@ -416,12 +447,12 @@
             }
         }
 
-        // Reduce la imagen a 600 px máx. en el navegador (más rápido de subir y de cargar)
+        // Reduce la imagen a 1000 px máx. en el navegador (más rápido de subir y de cargar)
         function reducirImagen(file, ok, fallo) {
             const url = URL.createObjectURL(file);
             const im = new Image();
             im.onload = function() {
-                const e = Math.min(1, 600 / Math.max(im.width, im.height));
+                const e = Math.min(1, 1000 / Math.max(im.width, im.height));
                 const c = document.createElement('canvas');
                 c.width = Math.max(1, Math.round(im.width * e));
                 c.height = Math.max(1, Math.round(im.height * e));
@@ -607,6 +638,7 @@
                         className: 'text-center nowrap',
                         render: (d, t, row) => `
                             <button class="btn-small waves-effect waves-light btn-editar" data-id="${row.IdProducto}" title="Editar"><i class="bi bi-pencil"></i></button>
+                            <button class="btn-small teal waves-effect waves-light btn-galeria" data-id="${row.IdProducto}" title="Imágenes del producto"><i class="bi bi-images"></i></button>
                             <button class="btn-small red waves-effect waves-light btn-eliminar" data-id="${row.IdProducto}" title="Dar de baja"><i class="bi bi-trash"></i></button>`
                     }
                 ],
@@ -704,6 +736,87 @@
             data.forEach(c => select.append(new Option(c.Categoria, c.IdCategoria)));
         }, 'json').fail(xhr => alert(errorDe(xhr, 'Error al cargar categorías')));
 
+        // Nueva categoría desde el mismo formulario (botón +)
+        function cerrarNuevaCat() {
+            $('#boxNuevaCat').hide();
+            $('#txtNuevaCat').val('');
+            $('#errNuevaCat').text('');
+        }
+        $('#btnNuevaCat').on('click', function() {
+            $('#boxNuevaCat').toggle();
+            if ($('#boxNuevaCat').is(':visible')) $('#txtNuevaCat').focus();
+        });
+        $('#btnCancelarCat').on('click', cerrarNuevaCat);
+        $('#txtNuevaCat').on('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                $('#btnGuardarCat').click();
+            } else if (e.key === 'Escape') cerrarNuevaCat();
+        });
+        $('#btnGuardarCat').on('click', function() {
+            const nombre = $('#txtNuevaCat').val().trim();
+            if (!nombre) return $('#errNuevaCat').text('Escriba el nombre de la categoría.');
+            const $b = $(this).prop('disabled', true);
+            $.post('../../controllers/CategoriaController.php', {
+                    action: 'crear',
+                    descripcion: nombre
+                }, function(r) {
+                    if (!r.success) return $('#errNuevaCat').text(r.error || 'No se pudo crear la categoría.');
+                    const op = new Option(nombre.replace(/\s+/g, ' '), r.id);
+                    const $s = $('#categoria');
+                    // mantiene el orden alfabético de la lista
+                    let puesto = false;
+                    $s.find('option[value!=""]').each(function() {
+                        if (this.text.localeCompare(op.text, 'es', {
+                                sensitivity: 'base'
+                            }) > 0) {
+                            $(this).before(op);
+                            puesto = true;
+                            return false;
+                        }
+                    });
+                    if (!puesto) $s.append(op);
+                    $s.val(r.id);
+                    cerrarNuevaCat();
+                }, 'json').fail(xhr => $('#errNuevaCat').text(errorDe(xhr, 'No se pudo crear la categoría.')))
+                .always(() => $b.prop('disabled', false));
+        });
+
+        // Nueva unidad desde el mismo formulario (botón +)
+        function cerrarNuevaUni() {
+            $('#boxNuevaUni').hide();
+            $('#txtUniPrefijo, #txtUniNombre').val('');
+            $('#errNuevaUni').text('');
+        }
+        $('#btnNuevaUni').on('click', function() {
+            $('#boxNuevaUni').toggle();
+            if ($('#boxNuevaUni').is(':visible')) $('#txtUniPrefijo').focus();
+        });
+        $('#btnCancelarUni').on('click', cerrarNuevaUni);
+        $('#txtUniPrefijo, #txtUniNombre').on('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                $('#btnGuardarUni').click();
+            } else if (e.key === 'Escape') cerrarNuevaUni();
+        });
+        $('#btnGuardarUni').on('click', function() {
+            const prefijo = $('#txtUniPrefijo').val().trim().toUpperCase();
+            const nombre = $('#txtUniNombre').val().trim();
+            if (!prefijo || !nombre) return $('#errNuevaUni').text('Escriba el prefijo y el nombre de la unidad.');
+            const $b = $(this).prop('disabled', true);
+            $.post(API, {
+                    action: 'unidad_crear',
+                    prefijo,
+                    nombre
+                }, function(r) {
+                    if (!r.success) return $('#errNuevaUni').text(r.error || 'No se pudo crear la unidad.');
+                    $('#unidad').append(new Option(nombre + ' (' + prefijo + ')', r.id));
+                    $('#unidad').val(r.id);
+                    cerrarNuevaUni();
+                }, 'json').fail(xhr => $('#errNuevaUni').text(errorDe(xhr, 'No se pudo crear la unidad.')))
+                .always(() => $b.prop('disabled', false));
+        });
+
         $.get(API, {
             action: 'unidades'
         }, function(data) {
@@ -793,7 +906,7 @@
                 precioCompra: $('#txtPrecioCompra').val(),
                 precioVenta: $('#txtPrecioVenta').val(),
                 precioMayorista: $('#txtPrecioMayorista').val(),
-                aplicaISV: $('#chkISV').is(':checked') ? 1 : 0,
+                aplicaISV: $('#chkExento').is(':checked') ? 0 : 1,
                 stock: $('#txtStock').val(),
                 stockMinimo: $('#txtStockMinimo').val(),
                 fechaVencimiento: $('#txtVence').val(),
@@ -826,6 +939,20 @@
         });
 
         // ---------- editar ----------
+        // ---------- galería de imágenes ----------
+        function abrirGaleria(id, nombre) {
+            GaleriaProducto.abrir(id, nombre, function() {
+                cargarProductos(); // refresca la miniatura de la lista
+            });
+        }
+        $('#dgvDatos tbody').on('click', '.btn-galeria', function() {
+            const fila = dt.row($(this).closest('tr')).data();
+            abrirGaleria(fila.IdProducto, fila.Nombre);
+        });
+        $('#btnGaleriaForm').on('click', function() {
+            abrirGaleria(parseInt($('#idProducto').val()), $('#txtNombre').val());
+        });
+
         $('#dgvDatos tbody').on('click', '.btn-editar', function() {
             const id = $(this).data('id');
             $.ajax({
@@ -851,13 +978,15 @@
                     $('#txtPrecioCompra').val(money(p.PrecioCompra));
                     $('#txtPrecioVenta').val(money(p.PrecioVenta));
                     $('#txtPrecioMayorista').val(p.PrecioMayorista ? money(p.PrecioMayorista) : '');
-                    $('#chkISV').prop('checked', parseInt(p.AplicaISV) === 1);
+                    $('#chkExento').prop('checked', parseInt(p.AplicaISV) !== 1);
                     $('#txtStock').val(qty(p.Stock)).prop('disabled', true);
                     $('#stockAyuda').text('El stock cambia con compras, ventas y ajustes de inventario.');
                     $('#txtStockMinimo').val(qty(p.StockMinimo));
                     $('#txtVence').val(p.FechaVencimiento ? String(p.FechaVencimiento).substring(0, 10) : '');
                     p.presentaciones.forEach(agregarFilaPres);
                     verImagen(p.Imagen ? urlImagen(p.Imagen) : null);
+                    $('#imgFilaUnica').addClass('d-none'); // al editar, las imágenes se manejan en la galería
+                    $('#imgFilaGaleria').removeClass('d-none');
                     $('#productModalLabel').text('Editar Producto');
 
                     M.updateTextFields(); // sube los labels de los campos con valor
@@ -896,15 +1025,19 @@
         // ---------- limpiar ----------
         function limpiar() {
             $('#productForm')[0].reset();
+            cerrarNuevaCat();
+            cerrarNuevaUni();
             $('#idProducto').val('');
             $('#txtStock').prop('disabled', false).val('0');
             $('#stockAyuda').text('');
-            $('#chkISV').prop('checked', true);
+            $('#chkExento').prop('checked', false);
             $('#presentaciones').empty();
             actualizarEncabezadoPres();
             imgBlob = null;
             imgQuitar = false;
             verImagen(null);
+            $('#imgFilaUnica').removeClass('d-none');
+            $('#imgFilaGaleria').addClass('d-none');
             $('#productModalLabel').text('Agregar Producto');
 
             // Quita los estados rojo/verde de .validate y reacomoda labels

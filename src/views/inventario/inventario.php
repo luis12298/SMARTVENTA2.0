@@ -230,26 +230,7 @@
     </div>
 </div>
 
-<!-- Modal: imagen del producto -->
-<div id="imagenModal" class="modal modal-sm">
-    <div class="modal-content">
-        <h5 class="modal-title"><i class="bi bi-image"></i> Imagen del producto</h5>
-        <div class="fw-bold mb-2" id="imNombre"></div>
-        <div class="center-align">
-            <div style="width:200px;height:200px;margin:0 auto;border:1px dashed #bdbdbd;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fafafa;">
-                <img id="imPrev" class="d-none" alt="Imagen del producto" style="max-width:100%;max-height:100%;">
-                <i class="bi bi-image" id="imIcono" style="font-size:3.5rem;color:#bdbdbd;"></i>
-            </div>
-            <div class="text-sm text-muted mt-2" id="imEstado">Procesando...</div>
-        </div>
-        <input type="file" id="imArchivo" accept="image/jpeg,image/png,image/webp,image/gif" class="d-none">
-    </div>
-    <div class="modal-footer">
-        <button type="button" class="btn-flat waves-effect red-text" id="btnImQuitar"><i class="bi bi-trash"></i> Quitar</button>
-        <button type="button" class="btn waves-effect waves-light" id="btnImElegir"><i class="bi bi-upload"></i> Elegir imagen</button>
-        <button type="button" class="btn-flat waves-effect modal-close">Cerrar</button>
-    </div>
-</div>
+<?php include __DIR__ . '/../productos/galeria.php'; ?>
 
 <script>
     window.__moduleInit = function() {
@@ -283,116 +264,12 @@
             `<img src="${urlImagen(p.Imagen)}" loading="lazy" alt="" class="img-ver" data-i="__I__" style="width:40px;height:40px;object-fit:cover;border-radius:4px;border:1px solid #e0e0e0;cursor:pointer;">` :
             `<span style="width:40px;height:40px;border-radius:4px;background:#f1f1f1;display:inline-flex;align-items:center;justify-content:center;color:#bdbdbd;"><i class="bi bi-image"></i></span>`;
 
-        let imIdx = -1;
-        let imModal = null;
-
-        function imVer(p) {
-            if (p.Imagen) {
-                $('#imPrev').attr('src', urlImagen(p.Imagen)).removeClass('d-none');
-                $('#imIcono').addClass('d-none');
-                $('#imEstado').text('');
-                $('#btnImQuitar').removeClass('d-none');
-            } else {
-                $('#imPrev').addClass('d-none').removeAttr('src');
-                $('#imIcono').removeClass('d-none');
-                $('#imEstado').text('Este producto aún no tiene imagen.');
-                $('#btnImQuitar').addClass('d-none');
-            }
-        }
-
-        function imAbrir(i) {
-            imIdx = i;
-            const p = lista[i];
-            $('#imNombre').text(p.Nombre);
-            imVer(p);
-            if (!imModal) imModal = M.Modal.init(document.getElementById('imagenModal'));
-            imModal.open();
-        }
-
-        // Reduce a 600 px máx. en el navegador antes de subir
-        function reducirImagen(file, ok, fallo) {
-            const url = URL.createObjectURL(file);
-            const im = new Image();
-            im.onload = function() {
-                const e = Math.min(1, 600 / Math.max(im.width, im.height));
-                const c = document.createElement('canvas');
-                c.width = Math.max(1, Math.round(im.width * e));
-                c.height = Math.max(1, Math.round(im.height * e));
-                const x = c.getContext('2d');
-                const conAlfa = file.type !== 'image/jpeg';
-                if (!conAlfa) {
-                    x.fillStyle = '#fff';
-                    x.fillRect(0, 0, c.width, c.height);
-                }
-                x.drawImage(im, 0, 0, c.width, c.height);
-                c.toBlob(b => {
-                    URL.revokeObjectURL(url);
-                    b ? ok(b) : fallo();
-                }, conAlfa ? 'image/png' : 'image/jpeg', 0.85);
-            };
-            im.onerror = function() {
-                URL.revokeObjectURL(url);
-                fallo();
-            };
-            im.src = url;
-        }
-
-        function imEnviar(fd) {
-            fd.append('action', 'imagen_guardar');
-            fd.append('id', lista[imIdx].IdProducto);
-            $('#imEstado').text('Guardando...');
-            $.ajax({
-                url: API_PROD,
-                method: 'POST',
-                data: fd,
-                processData: false,
-                contentType: false,
-                dataType: 'json',
-                success: function(r) {
-                    if (!r.success) {
-                        $('#imEstado').text('');
-                        alert(r.error || 'No se pudo guardar la imagen');
-                        return;
-                    }
-                    lista[imIdx].Imagen = r.Imagen; // null cuando se quitó
-                    imVer(lista[imIdx]);
-                    if (r.Imagen) $('#imEstado').text('Imagen guardada.');
-                    pintar();
-                },
-                error: function(xhr) {
-                    $('#imEstado').text('');
-                    alert(errorDe(xhr, 'Error al guardar la imagen'));
-                }
-            });
-        }
-
-        $('#btnImElegir').on('click', () => $('#imArchivo').trigger('click'));
-        $('#imArchivo').on('change', function() {
-            const f = this.files[0];
-            this.value = '';
-            if (!f) return;
-            if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) {
-                alert('Elija una imagen JPG, PNG, WEBP o GIF.');
-                return;
-            }
-            reducirImagen(f, function(b) {
-                if (b.size > 1500000) {
-                    alert('La imagen sigue pesando más de 1.5 MB. Use una más pequeña.');
-                    return;
-                }
-                const fd = new FormData();
-                fd.append('imagen', b, 'producto.' + (b.type === 'image/png' ? 'png' : 'jpg'));
-                imEnviar(fd);
-            }, () => alert('No se pudo leer la imagen.'));
-        });
-        $('#btnImQuitar').on('click', function() {
-            if (!confirm('¿Quitar la imagen de este producto?')) return;
-            const fd = new FormData();
-            fd.append('quitar', '1');
-            imEnviar(fd);
-        });
         $('#dgvDatos tbody').on('click', '.btn-imagen, .img-ver', function() {
-            imAbrir($(this).data('i'));
+            const p = lista[$(this).data('i')];
+            GaleriaProducto.abrir(p.IdProducto, p.Nombre, function(principal) {
+                p.Imagen = principal; // la miniatura de la tabla sigue a la imagen principal
+                pintar();
+            });
         });
 
         let lista = [];
